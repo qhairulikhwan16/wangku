@@ -57,6 +57,14 @@ function confirmBox(msg, okLabel = 'Ya, teruskan', danger = true) {
 
 const opt = (list, sel, ph) => (ph ? `<option value="">${ph}</option>` : '') + list.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(l)}</option>`).join('');
 const num = v => M.r2(parseFloat(String(v).replace(',', '.')) || 0);
+function checkUrl(url) {
+  if (!url) return '';
+  if (/docs\.google\.com\/spreadsheets/.test(url)) return 'Itu link Google Sheet biasa. Perlukan "Web app URL" dari Apps Script (Deploy → Manage deployments), bentuknya https://script.google.com/macros/s/…/exec';
+  if (!/^https:\/\/script\.google\.com\//.test(url)) return 'URL mesti bermula dengan https://script.google.com/macros/s/ dan berakhir /exec';
+  if (/\/dev\/?$/.test(url)) return 'URL berakhir /dev ialah URL ujian dan tidak boleh digunakan. Guna "Web app URL" yang berakhir /exec (Deploy → New deployment).';
+  if (!/\/exec\/?$/.test(url.split('?')[0])) return 'URL mesti berakhir dengan /exec. Salin "Web app URL" sepenuhnya.';
+  return '';
+}
 const formData = f => Object.fromEntries(new FormData(f).entries());
 const download = (name, content, type) => {
   const a = document.createElement('a');
@@ -82,9 +90,12 @@ async function api(action, body = {}, url = D?.sync.url) {
   let r;
   try {
     r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, ...body }), redirect: 'follow' });
-  } catch { throw new Error('Tiada sambungan ke Google Sheet'); }
+  } catch {
+    if (!navigator.onLine) throw new Error('Tiada internet. Cuba lagi bila talian ada.');
+    throw new Error('Tiada sambungan ke Google Sheet. Semak: (1) URL ialah "Web app URL" yang berakhir /exec, (2) "Who has access" = Anyone (bukan "Anyone with Google account"), (3) anda sudah tekan Authorize semasa Deploy. Jika anda ubah tetapan, buat Deploy → New deployment dan salin URL baharu.');
+  }
   let j;
-  try { j = await r.json(); } catch { throw new Error('Respons pelayan tidak sah. Semak URL Web App & akses "Anyone".'); }
+  try { j = await r.json(); } catch { throw new Error('Respons Google Sheet tidak sah. Pastikan kod Code.gs ditampal penuh dan di-deploy sebagai Web app dengan akses "Anyone".'); }
   if (!j.ok) throw new Error(j.error || 'Ralat pelayan');
   return j;
 }
@@ -575,7 +586,7 @@ AFTER.sync = () => {
   $('#syncForm').onsubmit = async e => {
     e.preventDefault();
     const url = formData(e.target).url.trim();
-    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) return toast('URL mesti bermula https://script.google.com/', 'bad');
+    const bad = checkUrl(url); if (bad) return toast(bad, 'bad');
     if (D.sync.token && url === D.sync.url) return toast('Tiada perubahan');
     if (D.sync.token) { D.sync.url = url; await V.save(D); toast('URL dikemas kini'); return syncNow(); }
     connectSheetFlow(url);
@@ -1185,7 +1196,7 @@ function authForm(mode) {
     const url = (v.url || '').trim();
     const err = m => { $('#authErr').innerHTML = `<div class="err-box">${esc(m)}</div>`; };
     if (isNew && v.pw !== v.pw2) return err('Pengesahan kata laluan tidak sepadan');
-    if (url && !/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) return err('URL mesti bermula dengan https://script.google.com/');
+    if (url && checkUrl(url)) return err(checkUrl(url));
     const btn = $('#authBtn'); btn.disabled = true; btn.textContent = 'Sila tunggu…';
     try {
       let data;
