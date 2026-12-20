@@ -1018,14 +1018,20 @@ async function restoreBackup(e) {
   catch { toast('Fail sandaran tidak sah', 'bad'); }
 }
 let pendingImport = null;
-function readImportHash() {
-  if (!location.hash.startsWith('#import=')) return;
-  try {
-    const b = location.hash.slice(8).replace(/-/g, '+').replace(/_/g, '/');
-    const bin = atob(b + '='.repeat((4 - b.length % 4) % 4));
-    pendingImport = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
-  } catch { pendingImport = null; }
+async function readImportHash() {
+  const h = location.hash;
+  if (!h.startsWith('#import=') && !h.startsWith('#importz=')) return;
   history.replaceState(null, '', location.pathname + location.search); // buang data dari bar alamat
+  try {
+    const raw = h.slice(h.indexOf('=') + 1).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(raw + '='.repeat((4 - raw.length % 4) % 4));
+    let bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    if (h.startsWith('#importz=')) {
+      const st = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      bytes = new Uint8Array(await new Response(st).arrayBuffer());
+    }
+    pendingImport = JSON.parse(new TextDecoder().decode(bytes));
+  } catch { pendingImport = null; toast('Pautan import tidak sah', 'bad'); }
 }
 
 // ======================================================================= tindakan
@@ -1340,7 +1346,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); if (D && D.sync.dirty) syncNow(); }
   else if (D && hiddenAt && Date.now() - hiddenAt > (D.settings.autoLockMin || 3) * 60000) lockApp();
 });
-addEventListener('hashchange', () => { readImportHash(); if (D && pendingImport) { const j = pendingImport; pendingImport = null; importData(j).catch(e => toast(e.message, 'bad')); } });
+addEventListener('hashchange', async () => { await readImportHash(); if (D && pendingImport) { const j = pendingImport; pendingImport = null; importData(j).catch(e => toast(e.message, 'bad')); } });
 addEventListener('online', () => { if (D && D.sync.dirty) syncNow(); });
 addEventListener('offline', () => { if (D) setSync('warn', 'Luar talian'); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; if (D) render(); });
@@ -1354,7 +1360,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     root.innerHTML = '<div class="auth"><h1>Sambungan tidak selamat</h1><p class="lead">Buka app ini melalui HTTPS (cth GitHub Pages) untuk ciri penyulitan.</p></div>';
     return;
   }
-  readImportHash();
+  await readImportHash();
   if (await V.isOpenDevice()) { D = await V.unlockDevice(); startApp(); }
   else if (await V.hasVault()) lockScreen();
   else if (pendingImport) { D = M.defaultData(''); await V.createDeviceVault(D); startApp(true); }
