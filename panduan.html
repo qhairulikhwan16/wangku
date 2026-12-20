@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panduan WangKu – Sambung Google Sheet & Pasang di Telefon</title>
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .doc { max-width: 720px; margin: 0 auto; padding: 28px 18px 60px; }
+  .doc h1 { font-size: 26px; letter-spacing: -.02em; }
+  .doc h2 { margin-top: 30px; font-size: 19px; }
+  .doc li { margin-bottom: 8px; }
+  .doc code { background: var(--surface-2); padding: 2px 6px; border-radius: 6px; font-size: 13px; }
+  .step { background: var(--surface); border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow); margin: 12px 0; }
+</style>
+</head>
+<body><div class="doc">
+<div class="brand"><span class="logo">RM</span>WangKu</div>
+<h1>Panduan setup</h1>
+<p class="muted">Dua bahagian: (A) sambungkan Google Sheet anda sebagai storan awan peribadi, (B) pasang app di telefon.</p>
+
+<h2>A. Sambung Google Sheet (5 minit, sekali sahaja)</h2>
+<div class="step"><b>1. Buat Google Sheet baharu</b><br>Buka <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> dengan akaun Google peribadi anda. Namakan, contohnya “WangKu Data”.</div>
+<div class="step"><b>2. Tampal skrip</b><br>Dalam Sheet, pergi ke <b>Extensions → Apps Script</b>. Padam semua kod dalam <code>Code.gs</code>, kemudian tampal keseluruhan kandungan fail <a href="apps-script/Code.gs" target="_blank">apps-script/Code.gs</a>. Tekan ikon 💾 Simpan.</div>
+<div class="step"><b>3. Deploy sebagai Web App</b><br>Tekan <b>Deploy → New deployment</b> → ikon ⚙️ pilih <b>Web app</b>.
+  <ul><li>Description: <code>WangKu</code></li><li>Execute as: <b>Me</b></li><li>Who has access: <b>Anyone</b></li></ul>
+  Tekan <b>Deploy</b> → <b>Authorize access</b> → pilih akaun anda → “Advanced” → “Go to … (unsafe)” → <b>Allow</b>. (Amaran ini biasa kerana skrip ini milik anda sendiri dan belum disahkan Google.)</div>
+<div class="step"><b>4. Salin URL</b><br>Salin <b>Web app URL</b> yang berakhir dengan <code>/exec</code>. Tampal URL ini dalam WangKu semasa buat akaun, atau kemudian di <b>Lagi → Google Sheet</b>.</div>
+<div class="step"><b>5. Siap!</b><br>Selepas mendaftar, tab <b>Transaksi, Akaun, Kategori, Berulang, Matlamat, Hutang, Aset, Tetapan</b> dan <b>Pengguna</b> akan muncul secara automatik dalam Sheet anda.</div>
+
+<h3>Kenapa “Anyone”? Adakah selamat?</h3>
+<ul class="small">
+  <li>“Anyone” hanya bermaksud app boleh menghubungi skrip. Setiap permintaan data mesti ada token yang ditandatangani (HMAC) yang hanya diberi selepas log masuk dengan e-mel + kata laluan yang betul.</li>
+  <li>Pendaftaran <b>ditutup automatik</b> selepas akaun pertama. Untuk benarkan e-mel lain (contohnya pasangan), pergi ke Apps Script → ⚙️ Project Settings → Script Properties → tambah <code>ALLOWED_EMAILS</code> = <code>emel1@gmail.com,emel2@gmail.com</code>.</li>
+  <li>Kata laluan sebenar tidak pernah dihantar. Telefon menghantar kunci terbitan PBKDF2, dan skrip menyimpan hash bergaram sahaja.</li>
+  <li>5 cubaan log masuk gagal akan disekat selama 15 minit.</li>
+  <li>Jangan kongsi Google Sheet atau URL Web App dengan orang lain. Sheet itu sendiri kekal peribadi dalam Google Drive anda.</li>
+</ul>
+<h3>Kemas kini skrip</h3>
+<p class="small">Jika anda tukar kod skrip, pergi ke <b>Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy</b>. URL kekal sama.</p>
+
+<h2>B. Pasang di telefon (PWA)</h2>
+<div class="step"><b>Android (Chrome)</b><br>Buka alamat WangKu → tekan butang <b>Pasang</b> pada skrin utama app, atau menu ⋮ → <b>Install app / Add to Home screen</b>.</div>
+<div class="step"><b>iPhone (Safari)</b><br>Buka alamat WangKu dalam Safari → tekan butang <b>Kongsi</b> (petak dengan anak panah) → <b>Add to Home Screen</b> → Add.</div>
+<p class="small">Selepas dipasang, app dibuka skrin penuh dan berfungsi tanpa internet. Data disegerak ke Google Sheet apabila talian kembali.</p>
+
+<h2>Lupa kata laluan?</h2>
+<p class="small">Buka Google Sheet → tab <b>Pengguna</b> → padam baris e-mel anda. Dalam app, pilih “Lupa kata laluan → Padam data peranti & mula semula”, kemudian <b>Buat akaun baharu</b> dengan e-mel yang sama dan URL yang sama. Data dalam Sheet akan dimuat turun semula (pilih “Guna data Google Sheet”).</p>
+
+<p style="margin-top:30px"><a class="btn primary" href="./">← Kembali ke app</a></p>
+</div></body></html>
