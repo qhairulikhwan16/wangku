@@ -1002,16 +1002,30 @@ function backup() {
   const { sync, ...rest } = D;
   download(`wangku-sandaran-${M.todayISO()}.json`, JSON.stringify({ app: 'WangKu', exported: new Date().toISOString(), data: rest }, null, 1), 'application/json');
 }
+async function importData(j) {
+  if (j.app !== 'WangKu' || !j.data?.transactions) throw new Error('Data tidak sah');
+  const n = j.data.transactions.length;
+  if (D.transactions.length && !(await confirmBox(`Masukkan ${n} transaksi${j.source ? ' (' + esc(j.source) + ')' : ''}? Data semasa dalam peranti akan diganti.`, 'Ya, masukkan', false))) return false;
+  const sync = D.sync, settings = D.settings;
+  D = { ...M.defaultData(settings.email), ...j.data, sync };
+  D.settings = { ...j.data.settings, name: settings.name || j.data.settings?.name || '', email: settings.email || '', autoLockMin: settings.autoLockMin || 3 };
+  await commit(`${n} transaksi dimasukkan ✓`);
+  return true;
+}
 async function restoreBackup(e) {
   const file = e.target.files[0]; if (!file) return;
+  try { await importData(JSON.parse(await file.text())); }
+  catch { toast('Fail sandaran tidak sah', 'bad'); }
+}
+let pendingImport = null;
+function readImportHash() {
+  if (!location.hash.startsWith('#import=')) return;
   try {
-    const j = JSON.parse(await file.text());
-    if (j.app !== 'WangKu' || !j.data?.transactions) throw new Error();
-    if (!(await confirmBox(`Pulihkan sandaran (${j.data.transactions.length} transaksi)? Data semasa dalam peranti akan diganti.`, 'Pulihkan'))) return;
-    const sync = D.sync;
-    D = { ...M.defaultData(D.settings.email), ...j.data, sync };
-    await commit('Sandaran dipulihkan ✓');
-  } catch { toast('Fail sandaran tidak sah', 'bad'); }
+    const b = location.hash.slice(8).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b + '='.repeat((4 - b.length % 4) % 4));
+    pendingImport = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+  } catch { pendingImport = null; }
+  history.replaceState(null, '', location.pathname + location.search); // buang data dari bar alamat
 }
 
 // ======================================================================= tindakan
@@ -1314,6 +1328,7 @@ function startApp(fresh) {
   if (!fresh) pullRemote();
   lastActive = Date.now();
   refreshLockable().then(() => { if (ui.view === 'home') render(); });
+  if (pendingImport) { const j = pendingImport; pendingImport = null; setTimeout(() => importData(j).then(ok => { if (ok) { ui.month = M.curMonth(); render(); } }).catch(e => toast(e.message, 'bad')), 400); }
   if (new URLSearchParams(location.search).has('add')) { history.replaceState(null, '', location.pathname); setTimeout(() => txForm(), 300); }
 }
 
@@ -1325,6 +1340,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); if (D && D.sync.dirty) syncNow(); }
   else if (D && hiddenAt && Date.now() - hiddenAt > (D.settings.autoLockMin || 3) * 60000) lockApp();
 });
+addEventListener('hashchange', () => { readImportHash(); if (D && pendingImport) { const j = pendingImport; pendingImport = null; importData(j).catch(e => toast(e.message, 'bad')); } });
 addEventListener('online', () => { if (D && D.sync.dirty) syncNow(); });
 addEventListener('offline', () => { if (D) setSync('warn', 'Luar talian'); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; if (D) render(); });
@@ -1338,8 +1354,10 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     root.innerHTML = '<div class="auth"><h1>Sambungan tidak selamat</h1><p class="lead">Buka app ini melalui HTTPS (cth GitHub Pages) untuk ciri penyulitan.</p></div>';
     return;
   }
+  readImportHash();
   if (await V.isOpenDevice()) { D = await V.unlockDevice(); startApp(); }
   else if (await V.hasVault()) lockScreen();
+  else if (pendingImport) { D = M.defaultData(''); await V.createDeviceVault(D); startApp(true); }
   else welcome();
 })();
 
