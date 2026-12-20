@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dasar Privasi & Terma – WangKu</title>
+<link rel="stylesheet" href="css/app.css">
+<style>.doc{max-width:720px;margin:0 auto;padding:28px 18px 60px}.doc h1{font-size:26px;letter-spacing:-.02em}.doc h2{margin-top:28px;font-size:18px}.doc li{margin-bottom:6px}</style>
+</head>
+<body><div class="doc">
+<div class="brand"><span class="logo">RM</span>WangKu</div>
+<h1>Dasar Privasi & Terma Penggunaan</h1>
+<p class="muted">Berkuat kuasa: 20 Disember 2026</p>
+
+<h2>Ringkasnya</h2>
+<ul>
+  <li><b>Kami tidak mengumpul data kewangan anda.</b> Semua rekod disimpan dan disulitkan (AES-256) dalam peranti anda sendiri.</li>
+  <li>Tiada akaun, iklan, penjejak (tracker) atau analitik pihak ketiga.</li>
+  <li>Backup Google Drive adalah pilihan. Fail backup disulitkan dengan kata laluan backup anda <i>sebelum</i> meninggalkan telefon, dan disimpan dalam folder tersembunyi aplikasi di Google Drive anda sendiri. Kami dan Google tidak boleh membaca kandungannya.</li>
+</ul>
+
+<h2>1. Data yang diproses</h2>
+<p>WangKu memproses data yang anda masukkan (transaksi, akaun, bajet, matlamat, hutang, aset, gambar resit). Data ini kekal dalam storan pelayar (IndexedDB) peranti anda. Pemilik WangKu tidak mempunyai pelayan yang menerima data ini.</p>
+
+<h2>2. Backup Google Drive (pilihan)</h2>
+<ul>
+  <li>Jika anda menghidupkannya, WangKu meminta kebenaran Google <code>drive.appdata</code> sahaja — ia hanya boleh mengakses fail yang dicipta oleh WangKu dalam folder aplikasi, bukan fail Drive anda yang lain.</li>
+  <li>Alamat e-mel Google anda dipaparkan dalam app untuk rujukan anda dan disimpan dalam peranti sahaja.</li>
+  <li>Anda boleh memadam backup bila-bila masa melalui Google Drive → Tetapan → Urus aplikasi → WangKu → Padam data aplikasi tersembunyi.</li>
+</ul>
+
+<h2>3. Google Sheet sendiri (lanjutan, pilihan)</h2>
+<p>Pengguna mahir boleh menyambungkan Google Sheet milik sendiri melalui Apps Script. Dalam mod ini data disimpan dalam Sheet tersebut dan tertakluk pada akaun Google pengguna itu.</p>
+
+<h2>4. Keselamatan</h2>
+<ul>
+  <li>Penyulitan AES-256-GCM dalam peranti; PIN pilihan dilindungi PBKDF2 (310,000 lelaran) dan sekatan cubaan salah.</li>
+  <li>Kunci automatik selepas tidak aktif apabila PIN ditetapkan.</li>
+  <li>Anda bertanggungjawab menjaga PIN dan kata laluan backup. Jika hilang, data yang disulitkan tidak dapat dipulihkan oleh sesiapa.</li>
+</ul>
+
+<h2>5. Hak anda (Akta Perlindungan Data Peribadi 2010)</h2>
+<p>Oleh kerana data anda berada di bawah kawalan anda sendiri, anda boleh mengakses, membetulkan, mengeksport (CSV/JSON/PDF) atau memadam semua data pada bila-bila masa melalui menu <b>Lagi</b> dalam app.</p>
+
+<h2>6. Terma penggunaan</h2>
+<ul>
+  <li>WangKu disediakan percuma “seadanya” sebagai alat bantu pengurusan kewangan peribadi, bukan nasihat kewangan, pelaburan atau cukai.</li>
+  <li>Pengiraan (skor kesihatan, DSR, 50/30/20) ialah anggaran berdasarkan data yang anda masukkan.</li>
+  <li>Pemilik tidak bertanggungjawab atas kehilangan data akibat peranti rosak, pelayar dikosongkan atau PIN/kata laluan dilupakan. Hidupkan backup.</li>
+</ul>
+
+<h2>7. Hubungi</h2>
+<p>Pertanyaan berkaitan privasi: melalui halaman projek di <a href="https://github.com/qhairulikhwan16/wangku/issues" target="_blank" rel="noopener">GitHub</a>.</p>
+
+<p style="margin-top:30px"><a class="btn primary" href="./">← Kembali ke app</a></p>
+</div></body></html>

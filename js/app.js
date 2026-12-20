@@ -1,5 +1,6 @@
 import * as V from './vault.js';
 import * as M from './data.js';
+import * as G from './gdrive.js';
 
 const APP_NAME = 'WangKu';
 const $ = (s, el = document) => el.querySelector(s);
@@ -83,6 +84,72 @@ async function commit(msg) {
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => syncNow(), 2500);
   }
+  scheduleGBackup();
+}
+
+// ---------------- backup Google Drive
+let gTimer = null, gBusy = false;
+const gPayload = () => { const { sync, gbackup, ...rest } = D; return rest; };
+function scheduleGBackup() {
+  if (!D?.gbackup?.key || !G.hasToken()) return;
+  clearTimeout(gTimer);
+  gTimer = setTimeout(() => gBackupNow(true), 5000);
+}
+async function gBackupNow(silent) {
+  if (!D?.gbackup?.key || gBusy) return;
+  gBusy = true;
+  try {
+    if (!G.hasToken()) await G.signIn(D.gbackup.email);
+    await G.backup(gPayload(), D.gbackup);
+    D.gbackup.lastAt = Date.now();
+    await V.save(D);
+    if (!silent) toast('Backup ke Google Drive ✓');
+    if (ui.view === 'backup') render();
+  } catch (e) { if (!silent) toast(e.message, 'bad'); }
+  gBusy = false;
+}
+function askBackupPass(create) {
+  return new Promise(res => {
+    sheet(create ? 'Cipta kata laluan backup' : 'Kata laluan backup', `<form id="bpF">
+      <p class="small muted" style="margin-top:0">${create ? 'Backup disulitkan dengan kata laluan ini sebelum dihantar ke Google Drive anda. Google dan pembangun app <b>tidak boleh</b> membukanya. Anda perlukannya untuk pulihkan data di telefon baharu.' : 'Masukkan kata laluan backup yang anda cipta semasa menghidupkan backup.'}</p>
+      <label class="f"><span>Kata laluan backup${create ? ' (min 8 aksara)' : ''}</span><input class="input" type="password" name="p" minlength="${create ? 8 : 1}" required autocomplete="${create ? 'new-password' : 'current-password'}"></label>
+      ${create ? '<label class="f"><span>Sahkan</span><input class="input" type="password" name="p2" required autocomplete="new-password"></label><div class="info-box tiny">⚠️ Simpan kata laluan ini di tempat selamat. Jika hilang, backup tidak dapat dibuka oleh sesiapa.</div>' : ''}
+      <div id="bpErr"></div><button class="btn block primary">Teruskan</button></form>`, s => {
+      const f = $('#bpF', s);
+      s.closest('.overlay').addEventListener('click', e => { if (e.target.closest('[data-close]') || e.target.classList.contains('overlay')) res(null); });
+      f.onsubmit = e => {
+        e.preventDefault();
+        if (create && f.p.value !== f.p2.value) { $('#bpErr', s).innerHTML = '<div class="err-box">Pengesahan tidak sepadan</div>'; return; }
+        const v = f.p.value; closeSheet(); res(v);
+      };
+    });
+  });
+}
+async function enableGBackup() {
+  try {
+    await G.signIn();
+    const email = await G.userEmail();
+    const info = await G.remoteInfo();
+    if (info && !(await confirmBox(`Akaun ${esc(email)} sudah ada backup WangKu (${new Date(info.at).toLocaleString('ms-MY')}). Teruskan akan tulis ganti backup itu dengan data telefon ini.`, 'Tulis ganti'))) return;
+    const pass = await askBackupPass(true); if (!pass) return;
+    toast('Menyediakan penyulitan…');
+    const kb = await G.deriveKey(pass);
+    D.gbackup = { ...kb, email, lastAt: 0 };
+    await V.save(D);
+    await gBackupNow();
+  } catch (e) { toast(e.message, 'bad'); }
+}
+async function restoreFromGoogle() {
+  try {
+    await G.signIn();
+    const email = await G.userEmail();
+    const info = await G.remoteInfo();
+    if (!info) throw new Error(`Tiada backup WangKu dalam ${email || 'akaun ini'}.`);
+    const pass = await askBackupPass(false); if (!pass) return;
+    toast('Memulihkan…');
+    const { data, kb } = await G.restore(pass);
+    return { data, gbackup: { ...kb, email, lastAt: Date.parse(info.at) } };
+  } catch (e) { toast(e.message, 'bad'); }
 }
 
 async function api(action, body = {}, url = D?.sync.url) {
@@ -250,7 +317,7 @@ function shell() {
     <button class="fab" data-act="addTx" aria-label="Tambah transaksi">${icon('plus')}</button>
   </div>`;
 }
-const MORE_SUB = ['accounts', 'recurring', 'categories', 'export', 'sync', 'security'];
+const MORE_SUB = ['accounts', 'recurring', 'categories', 'export', 'sync', 'security', 'backup'];
 function render() {
   if (!D) return;
   if (!$('#view')) shell();
@@ -264,7 +331,7 @@ function go(v) { ui.view = v; render(); window.scrollTo(0, 0); }
 
 const monthSwitch = () => `<div class="month-switch"><button data-act="mPrev" aria-label="Bulan sebelum">${icon('left', 18)}</button><span>${M.monthLabel(ui.month)}</span><button data-act="mNext" aria-label="Bulan seterusnya">${icon('right', 18)}</button></div>`;
 const head = (title, sub = '', right = '') => `<div class="page-head"><div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${right}</div>`;
-const subHead = (title, right = '') => `<button class="back" data-nav="more">${icon('left', 18)} Lagi</button>${head(title, '', right)}`;
+const subHead = (title, right = '') => `<button class="back" data-nav="${ui.view === 'sync' ? 'backup' : 'more'}">${icon('left', 18)} ${ui.view === 'sync' ? 'Backup & Pulih' : 'Lagi'}</button>${head(title, '', right)}`;
 
 function greet() {
   const h = new Date().getHours();
@@ -333,6 +400,8 @@ VIEWS.home = () => {
     </section>
     ${showInstall ? `<div class="install-banner"><div style="font-size:26px">📲</div><div class="grow small"><b>Pasang ${APP_NAME} di telefon</b><br>${deferredInstall ? 'Buka terus dari skrin utama, berfungsi luar talian.' : 'Tekan butang Kongsi ⎋ kemudian “Add to Home Screen”.'}</div>${deferredInstall ? '<button class="btn sm primary" data-act="install">Pasang</button>' : ''}<button class="x" data-act="hideInstall" aria-label="Tutup" style="font-size:18px;color:var(--muted)">×</button></div>` : ''}
     ${!lockable && !localStorage.getItem('wk_hidePin') ? `<div class="install-banner"><div style="font-size:24px">🔒</div><div class="grow small"><b>Lindungi data dengan PIN</b><br>Pilihan — supaya orang lain tak boleh buka app ini.</div><button class="btn sm primary" data-act="setPin">Tetapkan</button><button class="x" data-act="hidePin" aria-label="Tutup" style="font-size:18px;color:var(--muted)">×</button></div>` : ''}
+    ${D.gbackup?.key && Date.now() - (D.gbackup.lastAt || 0) > 3 * 864e5 && D.sync.dirty !== undefined ? `<div class="install-banner"><div style="font-size:24px">☁️</div><div class="grow small"><b>Backup terakhir ${D.gbackup.lastAt ? ago(D.gbackup.lastAt) : 'belum dibuat'}</b><br>Tekan untuk backup ke Google Drive.</div><button class="btn sm primary" data-act="gBackup">Backup</button></div>` : ''}
+    ${lockable || localStorage.getItem('wk_hidePin') ? (!D.gbackup?.key && G.configured() && D.transactions.length >= 5 && !localStorage.getItem('wk_hideBk') ? `<div class="install-banner"><div style="font-size:24px">☁️</div><div class="grow small"><b>Jangan hilang data</b><br>Hidupkan backup Google — satu tekan, disulitkan.</div><button class="btn sm primary" data-act="gOn">Hidupkan</button><button class="x" data-act="hideBk" aria-label="Tutup" style="font-size:18px;color:var(--muted)">×</button></div>` : '') : ''}
     <div class="kpis">
       <div class="kpi"><div class="k">Kadar Simpanan</div><div class="v num">${M.pct(m.savingsRate)}</div><div class="t">${inc ? kpiBadge(m.savingsRate >= .2, m.savingsRate >= .1) : '<span class="badge mute">Tiada pendapatan</span>'} <span class="muted">≥ 20%</span></div></div>
       <div class="kpi"><div class="k">Nisbah Hutang (DSR)</div><div class="v num">${M.pct(m.dsr)}</div><div class="t">${inc ? kpiBadge(m.dsr <= .3, m.dsr <= .4) : '<span class="badge mute">—</span>'} <span class="muted">≤ 30–40%</span></div></div>
@@ -503,14 +572,14 @@ VIEWS.more = () => {
     ['recurring', '🔄', 'Transaksi Berulang', 'Gaji, sewa, ansuran, langganan'],
     ['categories', '🏷️', 'Kategori', 'Kumpulan 50/30/20 & ikon'],
     ['export', '📤', 'Laporan & Sandaran', 'CSV/Excel, PDF (LHDN), backup'],
-    ['sync', '☁️', 'Google Sheet', D.sync.url ? 'Disambung · ' + esc(D.sync.email) : 'Belum disambung'],
+    ['backup', '☁️', 'Backup & Pulih', D.gbackup?.key ? 'Google Drive · ' + (D.gbackup.lastAt ? ago(D.gbackup.lastAt) : 'belum') : 'Lindungi data jika telefon hilang'],
     ['security', '🔒', 'Keselamatan', 'Kata laluan, PIN, kunci automatik'],
   ];
   return `${head('Lagi')}
   <section class="card menu" style="margin-top:0"><div class="list">${items.map(([v, i, t, s]) => `<button class="item" data-nav="${v}"><div class="ico">${i}</div><div class="grow"><div class="t1">${t}</div><div class="t2">${s}</div></div><span class="chev">${icon('right', 18)}</span></button>`).join('')}</div></section>
   ${deferredInstall ? `<button class="btn block primary" style="margin-top:16px" data-act="install">📲 Pasang app di peranti ini</button>` : ''}
   <button class="btn block" style="margin-top:16px" data-act="lockNow">🔒 ${lockable ? 'Kunci sekarang' : 'Tetapkan PIN untuk kunci app'}</button>
-  <p class="tiny muted" style="text-align:center;margin-top:18px">${APP_NAME} v1 · data disulitkan AES-256 dalam peranti${D.sync.url ? ' & disalin ke Google Sheet anda' : ''}</p>`;
+  <p class="tiny muted" style="text-align:center;margin-top:18px">${APP_NAME} v1 · data disulitkan AES-256 dalam peranti · <a href="privasi.html" target="_blank">Privasi & Terma</a></p>`;
 };
 
 VIEWS.accounts = () => {
@@ -558,6 +627,24 @@ VIEWS.export = () => `${subHead('Laporan & Sandaran')}
   <section class="card"><h2>💾 Sandaran</h2><p class="small muted" style="margin-top:0">Fail sandaran mengandungi semua data (tidak disulitkan). Simpan di tempat selamat.</p>
     <div class="two"><button class="btn" data-act="backup">Muat turun sandaran</button><label class="btn" style="cursor:pointer">Pulihkan…<input type="file" accept="application/json,.json" id="restoreFile" hidden></label></div></section>`;
 AFTER.export = () => { $('#restoreFile').onchange = restoreBackup; };
+
+VIEWS.backup = () => {
+  const gb = D.gbackup;
+  return `${subHead('Backup & Pulih')}
+  <div class="info-box">Data WangKu disimpan dalam telefon ini sahaja. Hidupkan backup supaya data tidak hilang jika telefon rosak, hilang atau ditukar.</div>
+  <section class="card"><h2>☁️ Backup Google Drive ${gb?.key ? '<span class="badge ok">Aktif</span>' : ''}</h2>
+    ${!G.configured() ? '<p class="small muted" style="margin:0">Akan datang. Buat sementara, guna fail sandaran di bawah.</p>'
+    : gb?.key ? `<p class="small" style="margin-top:0">Akaun: <b>${esc(gb.email || '-')}</b><br>Backup terakhir: <b>${gb.lastAt ? new Date(gb.lastAt).toLocaleString('ms-MY') : 'belum'}</b></p>
+      <p class="tiny muted">Disulitkan dengan kata laluan backup anda sebelum dihantar. Backup dibuat automatik selepas setiap perubahan semasa app dibuka.</p>
+      <div class="two"><button class="btn primary" data-act="gBackup">Backup sekarang</button><button class="btn danger" data-act="gOff">Matikan</button></div>`
+    : `<p class="small muted" style="margin-top:0">Satu tekan dengan akaun Google anda. Fail backup disimpan dalam folder tersembunyi Google Drive anda sendiri dan disulitkan — tiada sesiapa lain boleh membacanya.</p>
+      <button class="btn block primary" data-act="gOn">🔐 Hidupkan backup dengan Google</button>`}
+  </section>
+  <section class="card"><h2>💾 Fail sandaran</h2><p class="small muted" style="margin-top:0">Simpan salinan data sebagai fail (tidak disulitkan) — contohnya dalam Drive atau e-mel sendiri.</p>
+    <div class="two"><button class="btn" data-act="backup">Muat turun</button><label class="btn" style="cursor:pointer">Pulihkan…<input type="file" accept="application/json,.json" id="restoreFile2" hidden></label></div></section>
+  <section class="card"><h2>⚙️ Lanjutan</h2><button class="item" data-nav="sync" style="padding:6px 0"><div class="ico">📗</div><div class="grow"><div class="t1">Google Sheet sendiri</div><div class="t2">${D.sync.url ? 'Disambung · ' + esc(D.sync.email) : 'Untuk pengguna mahir: data boleh dilihat dalam Sheet'}</div></div><span class="chev">${icon('right', 18)}</span></button></section>`;
+};
+AFTER.backup = () => { $('#restoreFile2').onchange = restoreBackup; };
 
 VIEWS.sync = () => `${subHead('Google Sheet')}
   <section class="card" style="margin-top:0">
@@ -999,15 +1086,15 @@ function report(p) {
   setTimeout(() => window.print(), 100);
 }
 function backup() {
-  const { sync, ...rest } = D;
+  const { sync, gbackup, ...rest } = D;
   download(`wangku-sandaran-${M.todayISO()}.json`, JSON.stringify({ app: 'WangKu', exported: new Date().toISOString(), data: rest }, null, 1), 'application/json');
 }
 async function importData(j) {
   if (j.app !== 'WangKu' || !j.data?.transactions) throw new Error('Data tidak sah');
   const n = j.data.transactions.length;
   if (D.transactions.length && !(await confirmBox(`Masukkan ${n} transaksi${j.source ? ' (' + esc(j.source) + ')' : ''}? Data semasa dalam peranti akan diganti.`, 'Ya, masukkan', false))) return false;
-  const sync = D.sync, settings = D.settings;
-  D = { ...M.defaultData(settings.email), ...j.data, sync };
+  const sync = D.sync, settings = D.settings, gbackup = D.gbackup;
+  D = { ...M.defaultData(settings.email), ...j.data, sync, gbackup };
   D.settings = { ...j.data.settings, name: settings.name || j.data.settings?.name || '', email: settings.email || '', autoLockMin: settings.autoLockMin || 3 };
   await commit(`${n} transaksi dimasukkan ✓`);
   return true;
@@ -1066,6 +1153,9 @@ const ACTS = {
     try { const t = await (await fetch('apps-script/Code.gs')).text(); await navigator.clipboard.writeText(t); toast('Kod disalin ✓ Tampal dalam Apps Script'); }
     catch { window.open('apps-script/Code.gs', '_blank'); }
   },
+  gOn: () => enableGBackup(),
+  gBackup: () => gBackupNow(),
+  gOff: async () => { if (!(await confirmBox('Matikan backup Google? Backup sedia ada dalam Drive tidak dipadam.', 'Matikan'))) return; D.gbackup = null; await commit('Backup Google dimatikan'); },
   pullNow: () => { D.sync.rev = 0; pullRemote(false); },
   testUrl: async () => {
     const url = $('#syncForm [name=url]').value.trim();
@@ -1079,6 +1169,7 @@ const ACTS = {
   removePin: async () => { await V.removePin(); await refreshLockable(); toast('PIN dibuang'); render(); },
   lockNow: () => lockable ? lockApp() : pinSetup(),
   install: async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; render(); },
+  hideBk: () => { localStorage.setItem('wk_hideBk', '1'); render(); },
   hidePin: () => { localStorage.setItem('wk_hidePin', '1'); render(); },
   hideInstall: () => { localStorage.setItem('wk_hideInstall', '1'); render(); },
   notifPerm: async () => {
@@ -1194,8 +1285,27 @@ function welcome() {
       <div><span style="font-size:22px">🔒</span><span><b>Selamat & peribadi</b>Disulitkan dalam telefon, disalin ke Google Sheet anda sendiri.</span></div>
     </div>
     <button class="btn primary block" id="goNew" style="padding:16px;font-size:17px">Mula sekarang →</button>
-    <button class="back" style="margin:18px auto 0;display:flex" id="goLogin">Sudah ada data dalam Google Sheet? Log masuk</button>
+    <div class="row" style="justify-content:center;gap:8px;margin-top:14px;flex-wrap:wrap">
+      ${G.configured() ? '<button class="btn sm" id="goG">☁️ Pulihkan dari Google</button>' : ''}
+      <label class="btn sm" style="cursor:pointer">💾 Pulihkan dari fail<input type="file" accept="application/json,.json" id="goFile" hidden></label>
+    </div>
+    <p class="tiny muted" style="text-align:center;margin-top:18px">Percuma · Data kekal dalam telefon anda · <a href="privasi.html" target="_blank">Privasi & Terma</a> · <a href="#" id="goLogin">Lanjutan</a></p>
   </div>`;
+  const begin = async (data, gbackup) => {
+    D = data || M.defaultData('');
+    if (gbackup) D.gbackup = gbackup;
+    await V.createDeviceVault(D);
+    startApp(true);
+  };
+  const g = $('#goG'); if (g) g.onclick = async () => { const r = await restoreFromGoogle(); if (r) { await begin({ ...M.defaultData(''), ...r.data, sync: M.defaultData('').sync }, r.gbackup); toast(`${r.data.transactions.length} transaksi dipulihkan ✓`); } };
+  $('#goFile').onchange = async e => {
+    try {
+      const j = JSON.parse(await e.target.files[0].text());
+      if (j.app !== 'WangKu' || !j.data?.transactions) throw new Error();
+      await begin({ ...M.defaultData(''), ...j.data, sync: M.defaultData('').sync });
+      toast(`${j.data.transactions.length} transaksi dipulihkan ✓`);
+    } catch { toast('Fail sandaran tidak sah', 'bad'); }
+  };
   $('#goNew').onclick = async () => {
     $('#goNew').disabled = true;
     D = M.defaultData('');
@@ -1203,7 +1313,7 @@ function welcome() {
     startApp(true);
     toast('Selamat datang! Tekan + untuk rekod transaksi pertama.');
   };
-  $('#goLogin').onclick = () => authForm('login');
+  $('#goLogin').onclick = e => { e.preventDefault(); authForm('login'); };
 }
 
 function authForm(mode) {
@@ -1213,7 +1323,7 @@ function authForm(mode) {
     <h1>${isNew ? 'Akaun baharu' : 'Log masuk'}</h1>
     <p class="lead">${isNew ? 'E-mel & kata laluan ini melindungi data anda dan digunakan untuk log masuk ke Google Sheet.' : 'Log masuk dengan e-mel & kata laluan yang didaftarkan pada Google Sheet anda. Data akan dimuat turun ke peranti ini.'}</p>
     <form id="authF" autocomplete="on">
-      ${isNew ? `<label class="f"><span>Nama panggilan</span><input class="input" name="name" placeholder="cth: Qhair" maxlength="30" autocomplete="nickname"></label>` : ''}
+      ${isNew ? `<label class="f"><span>Nama panggilan</span><input class="input" name="name" placeholder="cth: Aisyah" maxlength="30" autocomplete="nickname"></label>` : ''}
       <label class="f"><span>E-mel peribadi</span><input class="input" type="email" name="email" required autocomplete="email" inputmode="email"></label>
       <label class="f"><span>Kata laluan ${isNew ? '(min 8 aksara)' : ''}</span><input class="input" type="password" name="pw" required minlength="${isNew ? 8 : 1}" autocomplete="${isNew ? 'new-password' : 'current-password'}">${isNew ? '<div class="pw-meter"><span id="pwm"></span></div>' : ''}</label>
       ${isNew ? `<label class="f"><span>Sahkan kata laluan</span><input class="input" type="password" name="pw2" required autocomplete="new-password"></label>` : ''}
@@ -1343,7 +1453,7 @@ let lastActive = Date.now(), hiddenAt = 0;
 ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(ev => addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true }));
 setInterval(() => { if (D && Date.now() - lastActive > (D.settings.autoLockMin || 3) * 60000) lockApp(); }, 15000);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = Date.now(); if (D && D.sync.dirty) syncNow(); }
+  if (document.hidden) { hiddenAt = Date.now(); if (D && D.sync.dirty) syncNow(); if (D && G.hasToken() && D.gbackup?.key) { clearTimeout(gTimer); gBackupNow(true); } }
   else if (D && hiddenAt && Date.now() - hiddenAt > (D.settings.autoLockMin || 3) * 60000) lockApp();
 });
 addEventListener('hashchange', async () => { await readImportHash(); if (D && pendingImport) { const j = pendingImport; pendingImport = null; importData(j).catch(e => toast(e.message, 'bad')); } });
