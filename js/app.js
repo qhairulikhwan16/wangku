@@ -332,6 +332,7 @@ VIEWS.home = () => {
       </div>
     </section>
     ${showInstall ? `<div class="install-banner"><div style="font-size:26px">📲</div><div class="grow small"><b>Pasang ${APP_NAME} di telefon</b><br>${deferredInstall ? 'Buka terus dari skrin utama, berfungsi luar talian.' : 'Tekan butang Kongsi ⎋ kemudian “Add to Home Screen”.'}</div>${deferredInstall ? '<button class="btn sm primary" data-act="install">Pasang</button>' : ''}<button class="x" data-act="hideInstall" aria-label="Tutup" style="font-size:18px;color:var(--muted)">×</button></div>` : ''}
+    ${!lockable && !localStorage.getItem('wk_hidePin') ? `<div class="install-banner"><div style="font-size:24px">🔒</div><div class="grow small"><b>Lindungi data dengan PIN</b><br>Pilihan — supaya orang lain tak boleh buka app ini.</div><button class="btn sm primary" data-act="setPin">Tetapkan</button><button class="x" data-act="hidePin" aria-label="Tutup" style="font-size:18px;color:var(--muted)">×</button></div>` : ''}
     <div class="kpis">
       <div class="kpi"><div class="k">Kadar Simpanan</div><div class="v num">${M.pct(m.savingsRate)}</div><div class="t">${inc ? kpiBadge(m.savingsRate >= .2, m.savingsRate >= .1) : '<span class="badge mute">Tiada pendapatan</span>'} <span class="muted">≥ 20%</span></div></div>
       <div class="kpi"><div class="k">Nisbah Hutang (DSR)</div><div class="v num">${M.pct(m.dsr)}</div><div class="t">${inc ? kpiBadge(m.dsr <= .3, m.dsr <= .4) : '<span class="badge mute">—</span>'} <span class="muted">≤ 30–40%</span></div></div>
@@ -508,7 +509,7 @@ VIEWS.more = () => {
   return `${head('Lagi')}
   <section class="card menu" style="margin-top:0"><div class="list">${items.map(([v, i, t, s]) => `<button class="item" data-nav="${v}"><div class="ico">${i}</div><div class="grow"><div class="t1">${t}</div><div class="t2">${s}</div></div><span class="chev">${icon('right', 18)}</span></button>`).join('')}</div></section>
   ${deferredInstall ? `<button class="btn block primary" style="margin-top:16px" data-act="install">📲 Pasang app di peranti ini</button>` : ''}
-  <button class="btn block" style="margin-top:16px" data-act="lockNow">🔒 Kunci sekarang</button>
+  <button class="btn block" style="margin-top:16px" data-act="lockNow">🔒 ${lockable ? 'Kunci sekarang' : 'Tetapkan PIN untuk kunci app'}</button>
   <p class="tiny muted" style="text-align:center;margin-top:18px">${APP_NAME} v1 · data disulitkan AES-256 dalam peranti${D.sync.url ? ' & disalin ke Google Sheet anda' : ''}</p>`;
 };
 
@@ -561,7 +562,7 @@ AFTER.export = () => { $('#restoreFile').onchange = restoreBackup; };
 VIEWS.sync = () => `${subHead('Google Sheet')}
   <section class="card" style="margin-top:0">
     <div class="row between"><b>Status</b>${syncChip()}</div>
-    <p class="small muted">Data anda disimpan dalam Google Sheet milik anda sendiri melalui Google Apps Script. Hanya e-mel & kata laluan yang didaftarkan boleh membaca atau menulis.</p>
+    <p class="small muted">${D.sync.url ? 'Data anda disalin ke Google Sheet milik anda sendiri. Hanya e-mel & kata laluan yang didaftarkan boleh membaca atau menulis.' : '<b>Pilihan sahaja.</b> App sudah berfungsi sepenuhnya dalam telefon ini. Sambung Google Sheet jika mahu salinan data di awan, lihat data dalam Sheet, atau guna di lebih dari satu peranti.'}</p>
     <form id="syncForm">
       <label class="f"><span>URL Web App (Apps Script)</span><input class="input" name="url" value="${esc(D.sync.url)}" placeholder="https://script.google.com/macros/s/…/exec" inputmode="url" autocomplete="off"></label>
       <label class="f"><span>E-mel</span><input class="input" value="${esc(D.sync.email || D.settings.email)}" disabled></label>
@@ -577,7 +578,7 @@ VIEWS.sync = () => `${subHead('Google Sheet')}
   <section class="card"><h2>Cara sediakan (5 minit)</h2>
     <ol class="small" style="padding-left:18px;margin:0">
       <li>Buat Google Sheet baharu di <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a>.</li>
-      <li>Menu <b>Extensions → Apps Script</b>, padam kod sedia ada, tampal kandungan fail <a href="apps-script/Code.gs" target="_blank">Code.gs</a>.</li>
+      <li>Menu <b>Extensions → Apps Script</b>, padam kod sedia ada, kemudian tampal kod ini: <button class="btn sm primary" type="button" data-act="copyCode">📋 Salin kod</button></li>
       <li><b>Deploy → New deployment → Web app</b>. Execute as: <b>Me</b>, Who has access: <b>Anyone</b>. Benarkan akses.</li>
       <li>Salin URL Web App (berakhir <code>/exec</code>) dan tampal di atas.</li>
     </ol>
@@ -596,12 +597,12 @@ AFTER.sync = () => {
 VIEWS.security = () => `${subHead('Keselamatan')}
   <section class="card" style="margin-top:0"><h2>🔐 Perlindungan aktif</h2>
     <ul class="small" style="padding-left:18px;margin:0">
-      <li>Semua data dalam peranti disulitkan <b>AES-256-GCM</b>; kunci dibuka hanya dengan kata laluan/PIN anda.</li>
+      <li>Semua data dalam peranti disulitkan <b>AES-256-GCM</b>${lockable ? '; kunci dibuka hanya dengan PIN/kata laluan anda' : '. Tetapkan PIN supaya hanya anda boleh membukanya'}.</li>
       <li>Kata laluan tidak pernah dihantar. Pelayan hanya menerima kunci terbitan PBKDF2 & menyimpan hash bergaram.</li>
-      <li>App terkunci automatik selepas ${D.settings.autoLockMin} minit tidak aktif.</li>
+      <li>${lockable ? `App terkunci automatik selepas ${D.settings.autoLockMin} minit tidak aktif.` : 'Kunci automatik aktif selepas PIN ditetapkan.'}</li>
       <li>Log masuk gagal 5 kali = disekat 15 minit (pelayan) · PIN salah 5 kali = PIN dipadam.</li>
     </ul></section>
-  <section class="card"><h2>PIN pantas</h2><p class="small muted" style="margin-top:0">Buka app dengan PIN 6 digit (kata laluan masih diperlukan selepas 5 PIN salah).</p>
+  <section class="card"><h2>PIN pantas</h2><p class="small muted" style="margin-top:0">App akan minta PIN 6 digit setiap kali dibuka.</p>
     <div id="pinState"></div></section>
   <section class="card"><h2>Kunci automatik</h2>
     <select class="input" id="autoLock">${opt([[1, '1 minit'], [3, '3 minit'], [5, '5 minit'], [15, '15 minit'], [60, '1 jam']], D.settings.autoLockMin)}</select></section>
@@ -609,12 +610,12 @@ VIEWS.security = () => `${subHead('Keselamatan')}
     <label class="f"><span>Beri amaran apabila kategori mencapai</span><select class="input" id="alertPct">${opt([[70, '70%'], [80, '80%'], [90, '90%']], D.settings.alertPct)}</select></label>
     <button class="btn block" data-act="notifPerm">🔔 ${'Notification' in window && Notification.permission === 'granted' ? 'Notifikasi diaktifkan' : 'Aktifkan notifikasi telefon'}</button></section>
   <section class="card"><h2>Profil</h2><label class="f"><span>Nama panggilan</span><input class="input" id="nick" value="${esc(D.settings.name)}"></label></section>
-  <section class="card"><h2>Tukar kata laluan</h2>
+  <section class="card" id="pwCard"><h2>Tukar kata laluan</h2>
     <form id="pwForm"><label class="f"><span>Kata laluan semasa</span><input class="input" type="password" name="old" autocomplete="current-password" required></label>
     <label class="f"><span>Kata laluan baharu (min 8 aksara)</span><input class="input" type="password" name="pw" minlength="8" autocomplete="new-password" required></label>
     <label class="f"><span>Sahkan kata laluan baharu</span><input class="input" type="password" name="pw2" autocomplete="new-password" required></label>
     <button class="btn block primary">Tukar kata laluan</button></form></section>
-  <section class="card"><h2>Zon bahaya</h2><button class="btn block danger" data-act="wipe">Log keluar & padam data dari peranti ini</button>
+  <section class="card"><h2>Zon bahaya</h2><button class="btn block danger" data-act="wipe">Padam semua data dari peranti ini</button>
   <p class="tiny muted">${D.sync.token ? 'Data dalam Google Sheet tidak terjejas. Anda boleh log masuk semula untuk memulihkannya.' : '⚠️ Data tidak disegerak ke Google Sheet — muat turun sandaran dahulu.'}</p></section>`;
 AFTER.security = async () => {
   const has = await V.hasPin();
@@ -625,6 +626,7 @@ AFTER.security = async () => {
   $('#alertPct').onchange = async e => { D.settings.alertPct = +e.target.value; await commit('Disimpan'); };
   $('#nick').onchange = async e => { D.settings.name = e.target.value.trim(); await commit('Disimpan'); };
   $('#pwForm').onsubmit = changePasswordFlow;
+  if (!(await V.hasPassword())) $('#pwCard').innerHTML = '<h2>Kata laluan</h2><p class="small muted" style="margin:0">Kata laluan & e-mel diperlukan hanya jika anda sambungkan Google Sheet (Lagi → Google Sheet).</p>';
 };
 
 // ======================================================================= borang transaksi
@@ -1040,6 +1042,10 @@ const ACTS = {
   report: el => report(el.dataset.p),
   backup,
   syncNow: () => { if (!D.sync.url) return go('sync'); syncNow(); },
+  copyCode: async () => {
+    try { const t = await (await fetch('apps-script/Code.gs')).text(); await navigator.clipboard.writeText(t); toast('Kod disalin ✓ Tampal dalam Apps Script'); }
+    catch { window.open('apps-script/Code.gs', '_blank'); }
+  },
   pullNow: () => { D.sync.rev = 0; pullRemote(false); },
   testUrl: async () => {
     const url = $('#syncForm [name=url]').value.trim();
@@ -1050,9 +1056,10 @@ const ACTS = {
     D.sync = { ...D.sync, url: '', token: '', rev: 0, dirty: false }; await commit('Sambungan diputuskan');
   },
   setPin: () => pinSetup(),
-  removePin: async () => { await V.removePin(); toast('PIN dibuang'); render(); },
-  lockNow: () => lockApp(),
+  removePin: async () => { await V.removePin(); await refreshLockable(); toast('PIN dibuang'); render(); },
+  lockNow: () => lockable ? lockApp() : pinSetup(),
   install: async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; render(); },
+  hidePin: () => { localStorage.setItem('wk_hidePin', '1'); render(); },
   hideInstall: () => { localStorage.setItem('wk_hideInstall', '1'); render(); },
   notifPerm: async () => {
     if (!('Notification' in window)) return toast('Peranti ini tidak menyokong notifikasi', 'bad');
@@ -1086,7 +1093,7 @@ function pinSetup() {
       if (cur.length < 6) return;
       if (!first) { first = cur; cur = ''; dots(); $('#pinTitle', s).textContent = 'Sahkan PIN'; return; }
       if (cur !== first) { first = ''; cur = ''; dots(); $('#pinTitle', s).textContent = 'PIN tidak sepadan. Masukkan semula PIN baharu'; $('#pinDots', s).classList.add('shake'); setTimeout(() => $('#pinDots', s)?.classList.remove('shake'), 400); return; }
-      await V.setPin(cur); closeSheet(); toast('PIN ditetapkan ✓'); render();
+      await V.setPin(cur); await refreshLockable(); closeSheet(); toast('PIN ditetapkan ✓ App akan minta PIN bila dibuka'); render();
     };
   });
 }
@@ -1115,20 +1122,24 @@ async function changePasswordFlow(e) {
 }
 
 async function connectSheetFlow(url) {
-  sheet('Sambung Google Sheet', `<form id="csF"><p class="small muted" style="margin-top:0">Sahkan kata laluan ${APP_NAME} anda untuk mendaftar/log masuk e-mel <b>${esc(D.settings.email)}</b> pada Google Sheet.</p>
-    <label class="f"><span>Kata laluan</span><input class="input" type="password" name="pw" required autocomplete="current-password"></label>
+  const hasPw = await V.hasPassword();
+  sheet('Sambung Google Sheet', `<form id="csF"><p class="small muted" style="margin-top:0">E-mel & kata laluan ini melindungi data anda dalam Google Sheet dan digunakan untuk log masuk dari telefon lain.</p>
+    <label class="f"><span>E-mel peribadi</span><input class="input" type="email" name="email" value="${esc(D.settings.email || '')}" required autocomplete="email"></label>
+    <label class="f"><span>${hasPw ? 'Kata laluan WangKu anda' : 'Cipta kata laluan (min 8 aksara)'}</span><input class="input" type="password" name="pw" required minlength="${hasPw ? 1 : 8}" autocomplete="${hasPw ? 'current-password' : 'new-password'}"></label>
     <div id="csErr"></div><button class="btn block primary">Sambung</button></form>`, s => {
     $('#csF', s).onsubmit = async e => {
       e.preventDefault();
       const btn = e.target.querySelector('button'); btn.disabled = true; btn.textContent = 'Menyambung…';
       try {
         const pw = e.target.pw.value;
-        await V.unlockWithPassword(pw); // sahkan kata laluan setempat (data dimuat semula tetapi sama)
-        const email = D.settings.email;
+        const email = e.target.email.value.trim().toLowerCase();
+        if (hasPw && !(await V.verifyPassword(pw))) throw new Error('Kata laluan salah');
         const ak = await V.authKey(email, pw);
         let j;
         try { j = await api('register', { email, authKey: ak }, url); }
         catch (err) { if (/sudah didaftarkan/.test(err.message)) j = await api('login', { email, authKey: ak }, url); else throw err; }
+        if (!hasPw) await V.setPassword(pw);
+        D.settings.email = email;
         D.sync = { ...D.sync, url, email, token: j.token, authKey: ak, rev: 0 };
         await V.save(D);
         closeSheet();
@@ -1162,10 +1173,16 @@ function welcome() {
       <div><span style="font-size:22px">📊</span><span><b>Dashboard pintar</b>Aliran tunai, kadar simpanan, DSR & skor kesihatan.</span></div>
       <div><span style="font-size:22px">🔒</span><span><b>Selamat & peribadi</b>Disulitkan dalam telefon, disalin ke Google Sheet anda sendiri.</span></div>
     </div>
-    <button class="btn primary block" id="goNew">Mula — buat akaun baharu</button>
-    <button class="btn block" style="margin-top:10px" id="goLogin">Log masuk (peranti lain / pulihkan)</button>
+    <button class="btn primary block" id="goNew" style="padding:16px;font-size:17px">Mula sekarang →</button>
+    <button class="back" style="margin:18px auto 0;display:flex" id="goLogin">Sudah ada data dalam Google Sheet? Log masuk</button>
   </div>`;
-  $('#goNew').onclick = () => authForm('new');
+  $('#goNew').onclick = async () => {
+    $('#goNew').disabled = true;
+    D = M.defaultData('');
+    await V.createDeviceVault(D);
+    startApp(true);
+    toast('Selamat datang! Tekan + untuk rekod transaksi pertama.');
+  };
   $('#goLogin').onclick = () => authForm('login');
 }
 
@@ -1216,6 +1233,7 @@ function authForm(mode) {
         data.sync = { url, email, token: j.token, authKey: ak, rev: p.empty ? 0 : p.rev, dirty: false, lastSync: Date.now(), sheetUrl: p.sheetUrl };
       }
       await V.createVault(v.pw, data);
+      await V.keepOpen(); // buka terus tanpa kata laluan; PIN pilihan
       D = data;
       startApp(true);
       if (isNew && url) syncNow(true);
@@ -1238,7 +1256,7 @@ async function lockScreen(usePw) {
     <div id="lockErr"></div>
     ${pinMode ? `<div class="pindots" id="pinDots">${'<i></i>'.repeat(6)}</div>
       <div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>
-      <button class="back" style="margin:22px auto 0" id="usePw">Guna kata laluan</button>`
+      <button class="back" style="margin:22px auto 0" id="usePw">${await V.hasPassword() ? 'Guna kata laluan' : 'Lupa PIN?'}</button>`
       : `<form id="lockF" style="text-align:left"><label class="f"><span>Kata laluan</span><input class="input" type="password" name="pw" required autocomplete="current-password" autofocus></label>
       <button class="btn primary block" id="lockBtn">Buka</button></form>
       <button class="back" style="margin:22px auto 0" id="forgot">Lupa kata laluan?</button>`}
@@ -1247,7 +1265,7 @@ async function lockScreen(usePw) {
   if (pinMode) {
     let cur = '';
     const dots = () => $$('#pinDots i').forEach((d, i) => d.classList.toggle('on', i < cur.length));
-    $('#usePw').onclick = () => lockScreen(true);
+    $('#usePw').onclick = async () => (await V.hasPassword()) ? lockScreen(true) : forgotHelp();
     const press = async k => {
       cur = k === '⌫' ? cur.slice(0, -1) : (cur + k).slice(0, 6); dots();
       if (cur.length === 6) {
@@ -1264,17 +1282,22 @@ async function lockScreen(usePw) {
       try { D = await V.unlockWithPassword(e.target.pw.value); startApp(); }
       catch (ex) { fail(ex.message); b.disabled = false; b.textContent = 'Buka'; }
     };
-    $('#forgot').onclick = () => {
-      sheet('Lupa kata laluan', `<p class="small">Data dalam peranti disulitkan dengan kata laluan anda — tiada sesiapa (termasuk pembangun) boleh membukanya tanpa kata laluan.</p>
+    $('#forgot').onclick = () => forgotHelp();
+  }
+}
+
+function forgotHelp() {
+      sheet('Lupa PIN / kata laluan', `<p class="small">Data dalam peranti disulitkan dengan kata laluan anda — tiada sesiapa (termasuk pembangun) boleh membukanya tanpa kata laluan.</p>
         <p class="small"><b>Jika data disegerak ke Google Sheet:</b> buka Sheet anda, padam baris e-mel anda dalam tab <b>Pengguna</b>, kemudian pilih “Padam & mula semula” di bawah dan log masuk sebagai pengguna baharu dengan e-mel yang sama. Data anda dalam Sheet kekal dan akan dimuat turun semula.</p>
         <button class="btn block danger" id="reset">Padam data peranti & mula semula</button>`, s => {
         $('#reset', s).onclick = async () => { if (await confirmBox('Padam semua data dalam peranti ini?', 'Padam')) { await V.wipe(); location.reload(); } };
       });
-    };
-  }
 }
 
+let lockable = false;
+async function refreshLockable() { lockable = !(await V.isOpenDevice()); }
 function lockApp() {
+  if (!lockable) return;
   V.lock();
   lockScreen();
 }
@@ -1290,6 +1313,7 @@ function startApp(fresh) {
   if (made) commit(`${made} transaksi berulang dijana`);
   if (!fresh) pullRemote();
   lastActive = Date.now();
+  refreshLockable().then(() => { if (ui.view === 'home') render(); });
   if (new URLSearchParams(location.search).has('add')) { history.replaceState(null, '', location.pathname); setTimeout(() => txForm(), 300); }
 }
 
@@ -1314,7 +1338,9 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     root.innerHTML = '<div class="auth"><h1>Sambungan tidak selamat</h1><p class="lead">Buka app ini melalui HTTPS (cth GitHub Pages) untuk ciri penyulitan.</p></div>';
     return;
   }
-  if (await V.hasVault()) lockScreen(); else welcome();
+  if (await V.isOpenDevice()) { D = await V.unlockDevice(); startApp(); }
+  else if (await V.hasVault()) lockScreen();
+  else welcome();
 })();
 
 // untuk ujian

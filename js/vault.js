@@ -69,13 +69,35 @@ export const isUnlocked = () => !!KEY;
 export const lock = () => { KEY = null; };
 
 export async function hasVault() {
-  return !!(await kvGet('wrapP'));
+  return !!(await kvGet('wrapP') || await kvGet('devKey'));
+}
+export async function hasPassword() { return !!(await kvGet('wrapP')); }
+// Mod satu-tekan: kunci data disimpan dalam peranti (tiada PIN/kata laluan)
+export async function isOpenDevice() { return !!(await kvGet('devKey')); }
+export async function createDeviceVault(data) {
+  KEY = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+  await kvSet('devKey', KEY);
+  await save(data);
+}
+export async function unlockDevice() {
+  KEY = await kvGet('devKey');
+  return load();
+}
+export async function keepOpen() { if (KEY) await kvSet('devKey', KEY); }
+export async function setPassword(pw) {
+  if (!KEY) throw new Error('Terkunci');
+  await kvSet('wrapP', await wrap(KEY, pw));
+}
+export async function verifyPassword(pw) {
+  const w = await kvGet('wrapP');
+  try { await unwrap(w, pw); return true; } catch { return false; }
 }
 
 export async function createVault(password, data) {
   KEY = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
   await kvSet('wrapP', await wrap(KEY, password));
   await kvDel('wrapN');
+  await kvDel('devKey');
   await save(data);
 }
 
@@ -92,26 +114,39 @@ export async function hasPin() { return !!(await kvGet('wrapN')); }
 export async function unlockWithPin(pin) {
   const w = await kvGet('wrapN');
   if (!w) throw new Error('PIN belum ditetapkan');
+  if (w.until && Date.now() < w.until) throw new Error(`Terlalu banyak cubaan. Cuba lagi dalam ${Math.ceil((w.until - Date.now()) / 1000)} saat.`);
   try {
     KEY = await unwrap(w, 'pin:' + pin);
   } catch {
     w.fails = (w.fails || 0) + 1;
     if (w.fails >= 5) {
-      await kvDel('wrapN');
-      throw new Error('PIN salah 5 kali. PIN dipadam — sila guna kata laluan.');
+      if (await kvGet('wrapP')) {
+        await kvDel('wrapN');
+        throw new Error('PIN salah 5 kali. PIN dipadam — sila guna kata laluan.');
+      }
+      // tiada kata laluan: jangan padam (data akan hilang), sekat sementara
+      w.lockouts = (w.lockouts || 0) + 1;
+      w.until = Date.now() + 30000 * 2 ** Math.min(6, w.lockouts - 1);
+      w.fails = 0;
+      await kvSet('wrapN', w);
+      throw new Error(`PIN salah 5 kali. Cuba lagi dalam ${Math.round((w.until - Date.now()) / 1000)} saat.`);
     }
     await kvSet('wrapN', w);
     throw new Error(`PIN salah (${5 - w.fails} cubaan lagi)`);
   }
-  w.fails = 0; await kvSet('wrapN', w);
+  w.fails = 0; w.lockouts = 0; w.until = 0; await kvSet('wrapN', w);
   return load();
 }
 
 export async function setPin(pin) {
   if (!KEY) throw new Error('Terkunci');
   await kvSet('wrapN', { ...(await wrap(KEY, 'pin:' + pin)), fails: 0 });
+  await kvDel('devKey'); // kini perlukan PIN untuk buka
 }
-export const removePin = () => kvDel('wrapN');
+export async function removePin() {
+  await kvDel('wrapN');
+  if (!(await kvGet('wrapP')) && KEY) await kvSet('devKey', KEY);
+}
 
 export async function changePassword(oldPw, newPw) {
   const w = await kvGet('wrapP');
