@@ -17,7 +17,7 @@ const ui = {
   f: { q: '', type: '', acc: '', cat: '' },
   sync: 'idle',
   syncMsg: '',
-  planTab: 'bajet',
+  planTab: 'analitik',
   studioTab: 'wrapped',
   autoTab: 'inbox',
   privacy: localStorage.getItem('wk_privacy') === '1',
@@ -93,6 +93,8 @@ const IC = {
   right: '<path d="m9 18 6-6-6-6"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M17.94 17.94A10.1 10.1 0 0 1 12 19c-6.5 0-10-7-10-7a18.4 18.4 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19M1 1l22 22"/>',
+  bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.68 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/>',
 };
 const icon = (n, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[n] || ''}</svg>`;
@@ -440,14 +442,19 @@ function shell() {
   root.innerHTML = `
   <div class="app">
     <aside class="sidebar">
-      <div class="brand"><span class="logo">RM</span><span>${APP_NAME}</span><span class="tag">2.0</span></div>
+      <div class="brand"><span class="logo">RM</span><span>${APP_NAME}</span><span class="tag">2.3</span></div>
       <div class="side-xp" id="sideXp"></div>
       ${NAV_SIDE.map(([v, l, i]) => `<button data-nav="${v}">${icon(i, 20)}<span>${l}</span></button>`).join('')}
       <button class="add" data-act="addTx">${icon('plus', 20)}Tambah transaksi</button>
     </aside>
     <main id="view"></main>
-    <nav class="tabbar">${NAV_MOBILE.map(([v, l, i]) => `<button data-nav="${v}">${icon(i, 21)}<span>${l}</span></button>`).join('')}</nav>
-    <button class="fab" data-act="addTx" aria-label="Tambah transaksi">${icon('plus', 26)}</button>
+    <nav class="tabbar">
+      <button data-nav="home">${icon('home', 21)}<span>Utama</span></button>
+      <button data-nav="wealth">${icon('gem', 21)}<span>Akaun</span></button>
+      <button class="center-pill" data-act="addTx" aria-label="Tambah transaksi">${icon('plus', 20)}<span>Rekod</span></button>
+      <button data-nav="tx">${icon('list', 21)}<span>Belanja</span></button>
+      <button data-nav="planner">${icon('plan', 21)}<span>Rancang</span></button>
+    </nav>
   </div>`;
 }
 
@@ -517,189 +524,168 @@ VIEWS.home = () => {
   const st = H.st;
   const idx = M.indexes(D);
   const bal = M.accountBalances(D);
-  const nw = M.netWorth(D, bal);
-  const inc = st.income;
+  const totalAccounts = D.accounts.filter(a => !a.archived).reduce((s, a) => s + (bal[a.id] || 0), 0);
   const sts = S.safeToSpend(D, ym);
-  const insights = S.copilotInsights(D, ym);
   const gm = S.gamification(D, ym);
   const road = S.financialRoadmap(D, ym);
-  const curStage = road.stages[road.currentIdx];
-  const months = Array.from({ length: 6 }, (_, i) => M.addMonths(ym, i - 5)).map(m => { const s = M.monthStats(D, m); return { ym: m, income: s.income, out: s.expense + s.saving }; });
   const alerts = D.categories.filter(c => c.budget > 0 && !c.archived).map(c => ({ c, spent: st.byCat[c.id] || 0, p: (st.byCat[c.id] || 0) / c.budget }))
-    .filter(x => x.p >= (D.settings.alertPct || 80) / 100).sort((a, b) => b.p - a.p);
-  const recent = [...D.transactions].sort((a, b) => (b.date + b.createdAt) > (a.date + a.createdAt) ? 1 : -1).slice(0, 6);
-  const kpiBadge = (ok, warn) => ok ? '<span class="badge ok">Sihat</span>' : warn ? '<span class="badge warn">Sederhana</span>' : '<span class="badge bad">Perhatian</span>';
-  const m = H.m;
-  const split = [{ k: 'needs', v: st.needs }, { k: 'wants', v: st.wants }, { k: 'savings', v: st.savingsGroup }];
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone;
-  const showInstall = (deferredInstall || isIOS) && !matchMedia('(display-mode: standalone)').matches && !localStorage.getItem('wk_hideInstall');
+    .filter(x => x.p >= (D.settings.alertPct || 80) / 100);
+  const recent = [...D.transactions].sort((a, b) => (b.date + b.createdAt) > (a.date + a.createdAt) ? 1 : -1).slice(0, 3);
   const coolingCount = (D.impulseVault || []).filter(x => x.status === 'cooling').length;
   const inboxCount = (D.inbox || []).length;
-  const bills = A.upcomingBills(D, 14);
-  const simple = D.settings.mode === 'simple';
+  const bills = A.upcomingBills(D, 7);
+  const nextBill = bills.list[0] || null;
+  const displayName = D.settings.name || 'Pengguna';
+  const initial = displayName.trim().charAt(0).toUpperCase() || 'W';
+  const hasNotifDot = inboxCount > 0 || alerts.length > 0;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone;
+  const showInstall = (deferredInstall || isIOS) && !matchMedia('(display-mode: standalone)').matches && !localStorage.getItem('wk_hideInstall');
 
   return `
-  <div class="page-head">
-    <div>
-      <div class="row wrap" style="gap:7px;margin-bottom:4px">
-        <span class="sub">${greet()}</span>
-        <button class="xp-pill" data-nav="studio">${gm.rank.icon} Lv.${gm.rank.lv} · ${gm.xp} XP</button>
-        <button class="mode-pill ${simple ? 'simple' : 'pro'}" data-act="toggleMode" title="Tukar Mod Ringkas / Mod Pro">${simple ? '🌿 Mod Ringkas' : '⚡ Mod Pro'}</button>
+  <section class="home-hero">
+    <div class="hero-top">
+      <button class="avatar-wrap" data-nav="more" aria-label="Tetapan dan profil">
+        <span class="avatar-circle">${esc(initial)}<span class="avatar-gear">⚙</span></span>
+        <span>
+          <div class="hero-hello">Hello,</div>
+          <div class="hero-name ellipsis">${esc(displayName)}</div>
+        </span>
+      </button>
+      <div class="hero-actions">
+        <button class="hero-ico-btn" data-nav="auto" title="Notifikasi & Peti Masuk Auto" aria-label="Notifikasi">
+          ${icon('bell', 18)}${hasNotifDot ? '<i class="hero-dot"></i>' : ''}
+        </button>
+        <button class="hero-ico-btn" data-act="cycleTheme" title="Tukar tema latar belakang" aria-label="Tema">${icon('palette', 18)}</button>
+        <button class="hero-ico-btn" data-act="lockNow" title="${lockable ? 'Kunci app' : 'Tetapkan PIN'}" aria-label="Kunci">${icon('lock', 18)}</button>
       </div>
-      <h1>${simple ? 'Ringkasan Wang' : 'Kokpit Kewangan'}</h1>
     </div>
-    <div class="row" style="gap:8px">${syncChip()}${topTools()}</div>
-  </div>
 
-  ${inboxCount ? `<div class="inbox-banner">
-    <div style="font-size:24px">📥</div>
-    <div class="grow small"><b>${inboxCount} transaksi auto dari bank menunggu semakan</b><br><span class="tiny muted">Dikesan daripada notifikasi / penyata bank. Sahkan dalam 1 ketikan.</span></div>
-    <button class="btn sm primary" data-nav="auto">Semak (${inboxCount})</button>
+    <div class="hero-center">
+      <div class="hero-acct-lbl">Jumlah Baki Akaun</div>
+      <div class="hero-bal-row">
+        <div class="hero-bal num">${ui.privacy ? 'RM •••••' : M.rm(totalAccounts)}</div>
+        <button class="hero-eye" data-act="togglePrivacy" title="${ui.privacy ? 'Tunjukkan baki' : 'Sembunyikan baki'}" aria-label="Sembunyi atau tunjuk baki">
+          ${icon(ui.privacy ? 'eyeOff' : 'eye', 18)}
+        </button>
+      </div>
+      <div class="hero-subline">
+        ${sts.inc > 0 && sts.isCur
+          ? `🧭 Baki selamat hari ini: <b class="num">${ui.privacy ? 'RM •••' : M.rm(Math.max(0, sts.perDay))}</b>`
+          : `Aliran ${M.monthLabel(ym)}: <b class="num">${ui.privacy ? 'RM •••' : M.rm(st.net)}</b>`}
+      </div>
+      <button class="hero-link" data-nav="accounts">Lihat Semua Akaun →</button>
+    </div>
+  </section>
+
+  ${inboxCount ? `<div class="inbox-banner" style="margin-top:0">
+    <div style="font-size:21px">📥</div>
+    <div class="grow small"><b>${inboxCount} transaksi auto dari bank</b><div class="tiny muted">Ketik untuk semak & sahkan dalam 1 saat</div></div>
+    <button class="btn sm primary" data-nav="auto">Semak</button>
   </div>` : ''}
 
-  <div class="row between wrap" style="margin-bottom:12px;gap:10px">
-    ${monthSwitch()}
-    <div class="row wrap" style="gap:8px">
-      <span class="muted small">${st.count} rekod</span>
-      <button class="badge info" data-nav="auto">⚡ Auto Bank</button>
-      ${coolingCount ? `<button class="badge accent" data-act="openImpulse">🧊 ${coolingCount} disejukkan</button>` : ''}
-      ${!D.transactions.length ? `<button class="btn sm accent" data-act="loadDemo">✨ Data Demo</button><button class="btn sm" data-act="openWizard">🪄 Wizard 30s</button>` : ''}
-    </div>
+  ${showInstall ? `<div class="install-banner" style="margin-top:0;margin-bottom:14px"><div style="font-size:22px">📲</div><div class="grow small"><b>Pasang ${APP_NAME} di telefon</b><br>${deferredInstall ? 'Buka skrin penuh & luar talian.' : 'Kongsi ⎋ → Add to Home Screen.'}</div>${deferredInstall ? '<button class="btn sm primary" data-act="install">Pasang</button>' : ''}<button class="x" data-act="hideInstall" aria-label="Tutup">×</button></div>` : ''}
+
+  <div class="sec-head" style="margin-top:6px">
+    <h2>Tindakan Pantas</h2>
+    <button class="link" data-act="openAnalytics">Analitik →</button>
+  </div>
+  <div class="qa-grid">
+    <button class="qa-item" id="homeVoiceTile">
+      <span class="qa-ico">🎙️</span>
+      <span class="qa-lbl">Input Suara</span>
+    </button>
+    <button class="qa-item" data-nav="auto">
+      <span class="qa-ico">📥${inboxCount ? `<span class="qa-pill">${inboxCount} BARU</span>` : ''}</span>
+      <span class="qa-lbl">Auto Bank</span>
+    </button>
+    <button class="qa-item" data-act="openBudget">
+      <span class="qa-ico">📊<span class="qa-pill teal">50/30/20</span></span>
+      <span class="qa-lbl">Bajet</span>
+    </button>
+    <button class="qa-item" data-nav="wealth">
+      <span class="qa-ico">🎯</span>
+      <span class="qa-lbl">Tabung</span>
+    </button>
+    <button class="qa-item" data-act="openImpulse">
+      <span class="qa-ico">🧊${coolingCount ? `<span class="qa-pill violet">${coolingCount} AKTIF</span>` : ''}</span>
+      <span class="qa-lbl">Anti-Impuls</span>
+    </button>
+    <button class="qa-item" data-act="openWorkCost">
+      <span class="qa-ico">⏳</span>
+      <span class="qa-lbl">Masa Kerja</span>
+    </button>
+    <button class="qa-item" data-act="openSplit">
+      <span class="qa-ico">🍽️</span>
+      <span class="qa-lbl">Bahagi Bil</span>
+    </button>
+    <button class="qa-item" data-nav="studio">
+      <span class="qa-ico">✨<span class="qa-pill violet">LV.${gm.rank.lv}</span></span>
+      <span class="qa-lbl">Wrapped</span>
+    </button>
   </div>
 
-  <form class="cmd-bar" id="homeQuickForm" autocomplete="off">
-    <span class="spark">⚡</span>
-    <input id="homeQuickIn" placeholder='Taip atau sebut: "Makan RM15 TnG", "Gaji RM4800 Maybank"' aria-label="Input pantas transaksi">
-    <button class="mic-btn" type="button" id="homeMic" title="Input Suara Bahasa Melayu" aria-label="Input suara">🎙️</button>
-    <button class="btn sm primary" type="submit">Rekod</button>
-  </form>
-
-  <div class="grid-2">
-    <div>
-      <section class="hero">
-        <div class="label">
-          <span>ALIRAN TUNAI BERSIH · ${M.monthLabel(ym, true).toUpperCase()}</span>
-          <span class="badge" style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.22)">${H.grade}</span>
-        </div>
-        <div class="big num secret">${M.rm(st.net)}</div>
-        <div class="hint">Pendapatan − Perbelanjaan ${st.net < 0 ? '· ⚠️ aliran negatif bulan ini' : '· aliran tunai terkawal'}</div>
-        ${sts.inc > 0 && sts.isCur ? `<div class="safe-pill"><span>🧭 Baki selamat hari ini:</span><b class="secret">${M.rm(Math.max(0, sts.perDay))}</b><span class="tiny" style="opacity:.8">(${sts.daysLeft} hari berbaki)</span></div>` : ''}
-        <div class="trio">
-          <div><small>Pendapatan</small><b class="num secret">${M.rm(st.income, 0)}</b></div>
-          <div><small>Perbelanjaan</small><b class="num secret">${M.rm(st.expense, 0)}</b></div>
-          <div><small>Simpanan</small><b class="num secret">${M.rm(st.saving, 0)}</b></div>
-        </div>
-      </section>
-
-      <div class="copilot">
-        <div class="orb">${insights[0].icon}</div>
-        <div class="grow">
-          <div class="c-title">Co-Pilot WangKu · ${esc(insights[0].tag)}</div>
-          <div class="c-text">${esc(insights[0].text)}</div>
-        </div>
-      </div>
-
-      ${showInstall ? `<div class="install-banner"><div style="font-size:24px">📲</div><div class="grow small"><b>Pasang ${APP_NAME} di telefon</b><br>${deferredInstall ? 'Buka skrin penuh & luar talian.' : 'Tekan Kongsi ⎋ → “Add to Home Screen”.'}</div>${deferredInstall ? '<button class="btn sm primary" data-act="install">Pasang</button>' : ''}<button class="x" data-act="hideInstall" aria-label="Tutup">×</button></div>` : ''}
-
-      ${!simple ? `<div class="kpis">
-        <div class="kpi"><div class="k">Kadar Simpanan</div><div class="v num secret">${M.pct(m.savingsRate)}</div><div class="t">${inc ? kpiBadge(m.savingsRate >= .2, m.savingsRate >= .1) : '<span class="badge mute">—</span>'} <span class="muted">≥ 20%</span></div></div>
-        <div class="kpi"><div class="k">DSR (AKPK)</div><div class="v num secret">${M.pct(m.dsr)}</div><div class="t">${inc ? kpiBadge(m.dsr <= .35, m.dsr <= .42) : '<span class="badge mute">—</span>'} <span class="muted">≤ 35%</span></div></div>
-        <div class="kpi"><div class="k">Dana Kecemasan</div><div class="v num secret">${isFinite(m.emergency) ? m.emergency.toFixed(1) + ' bln' : '—'}</div><div class="t">${isFinite(m.emergency) ? kpiBadge(m.emergency >= 6, m.emergency >= 3) : '<span class="badge mute">—</span>'} <span class="muted">3–6 bln</span></div></div>
-        <div class="kpi" data-nav="wealth" style="cursor:pointer"><div class="k">Nilai Bersih</div><div class="v num secret ${nw.total < 0 ? 'neg' : ''}">${M.rm(nw.total, 0)}</div><div class="t muted">Aset − Hutang →</div></div>
-      </div>
-
-      <section class="card">
-        <h2>Skor Kesihatan Kewangan <span class="badge ${H.total === null ? 'mute' : H.total >= 60 ? 'ok' : H.total >= 40 ? 'warn' : 'bad'}">${H.grade}</span></h2>
-        <div class="row" style="gap:16px;align-items:flex-start">
-          ${ring(H.total)}
-          <div class="grow">${H.parts.map(p => `<div style="margin-bottom:8px"><div class="row between tiny"><span>${p.label} <span class="muted">${p.target}</span></span><b class="num">${p.score}/${p.max}</b></div><div class="bar ${p.score >= p.max * .7 ? '' : p.score > 0 ? 'warn' : 'bad'}"><span style="width:${(p.score / p.max) * 100}%"></span></div></div>`).join('')}</div>
-        </div>
-        ${H.total === null ? '<p class="small muted" style="margin:8px 0 0">Rekod pendapatan bulan ini untuk aktifkan skor kesihatan 100 mata.</p>' : ''}
-      </section>` : ''}
-    </div>
-
-    <div>
-      ${bills.list.length ? `<section class="card glow-card">
-        <h2>📅 Radar Bil (14 Hari) <button class="link" data-nav="recurring">Urus →</button></h2>
-        <div class="row between small" style="margin-bottom:8px">
-          <span class="muted">Bakal ditolak (${bills.list.length} bil)</span>
-          <b class="num secret" style="color:var(--warn)">${M.rm(bills.total, 0)}</b>
-        </div>
-        ${bills.list.slice(0, 4).map(b => `<div class="bill-row">
-          <div class="ico" style="width:36px;height:36px;font-size:16px">${b.icon}</div>
-          <div class="grow"><div class="small" style="font-weight:700">${esc(b.name)}</div><div class="tiny muted">${esc(b.account)} · ${M.fmtDateLong(b.dueISO)}</div></div>
-          <div style="text-align:right"><div class="num secret" style="font-weight:700;font-size:14px">${M.rm(b.amount, 0)}</div><span class="due-pill ${b.inDays <= 3 ? 'soon' : ''}">${b.inDays === 0 ? 'Hari ini' : b.inDays + ' hari'}</span></div>
-        </div>`).join('')}
-        <div class="tiny muted" style="margin-top:8px">Baki cair selepas bil mendatang: <b class="num secret">${M.rm(Math.max(0, m.liquid - bills.total), 0)}</b></div>
-      </section>` : ''}
-
-      ${!simple ? `<section class="card">
-        <h2>🧭 Peta Kewangan Anda <button class="link" data-act="openRoadmap">Lihat 6 Peringkat →</button></h2>
-        <div class="row between small" style="margin-bottom:8px">
-          <span>Tahap semasa: <b>Tahap ${curStage.n} — ${esc(curStage.title)}</b></span>
-          <span class="badge info">${road.completedCount}/6 siap</span>
-        </div>
-        ${goodProgress(road.completedCount / 6)}
-        <p class="tiny muted" style="margin:8px 0 0">${esc(curStage.tip)}</p>
-      </section>` : ''}
-
-      <section class="card">
-        <h2>Kaedah 50/30/20 <button class="link" data-nav="planner">Perancang →</button></h2>
-        <div class="donut-wrap">
-          ${donut(split.map(x => ({ value: x.v, color: M.GROUPS[x.k].color })), 120, 16, `<text x="50%" y="46%" text-anchor="middle" font-size="10.5" fill="var(--muted)" font-family="var(--font)">Diguna</text><text x="50%" y="61%" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)" font-family="var(--font-display)">${inc ? Math.round(((st.needs + st.wants + st.savingsGroup) / inc) * 100) + '%' : '—'}</text>`)}
-          <div class="legend">${split.map(x => {
-            const p = inc ? x.v / inc : 0, t = M.GROUPS[x.k].target;
-            const bad = x.k === 'savings' ? p < t : p > t;
-            return `<div class="lg"><span class="dot" style="background:${M.GROUPS[x.k].color}"></span><span class="small">${M.GROUPS[x.k].label}<br><span class="muted tiny num secret">${M.rm(x.v, 0)}</span></span><span class="small num" style="text-align:right"><b class="${inc && bad ? 'neg' : ''}">${inc ? Math.round(p * 100) : 0}%</b><br><span class="muted tiny">sasaran ${t * 100}%</span></span></div>`;
-          }).join('')}</div>
-        </div>
-      </section>
-
-      ${alerts.length ? `<section class="card"><h2>⚠️ Amaran Bajet</h2>${alerts.slice(0, 4).map(a => `<div style="margin-bottom:10px"><div class="row between small"><span>${a.c.icon} ${esc(a.c.name)}</span><span class="num secret"><b>${M.rm(a.spent, 0)}</b> / ${M.rm(a.c.budget, 0)}</span></div>${progress(a.p)}</div>`).join('')}</section>` : ''}
-
-      <section class="card">
-        <h2>Baki Akaun <button class="link" data-nav="accounts">Urus →</button></h2>
-        <div class="acc-strip">${D.accounts.filter(a => !a.archived).map(a => `<button class="acc-card" style="--c:${esc(a.color || '#00E5A0')}" data-act="reconcile" data-id="${a.id}"><div class="n ellipsis">${esc(a.name)}</div><div class="b num secret ${bal[a.id] < 0 ? 'neg' : ''}">${M.rm(bal[a.id])}</div><div class="tiny muted">${M.ACC_TYPES[a.type] || ''}</div></button>`).join('')}</div>
-      </section>
-
-      ${!simple ? `<section class="card" style="background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 12%,var(--surface)),var(--surface))">
-        <h2>✨ Pintasan Pantas <button class="link" data-nav="studio">Studio →</button></h2>
-        <div class="two">
-          <button class="btn sm" data-act="openImpulse">🧊 Peti Sejuk Impuls</button>
-          <button class="btn sm" data-act="openSplit">🍽️ Bahagi Bil Makan</button>
-        </div>
-      </section>` : ''}
-    </div>
+  <div class="sec-head">
+    <h2>Khas Untuk Anda</h2>
+    <button class="link" data-nav="planner">Semua →</button>
+  </div>
+  <div class="feat-grid">
+    <button class="feat-tile" data-act="openRoadmap">
+      <span class="qa-pill teal">${road.completedCount}/6 SIAP</span>
+      <span class="qa-ico">🧭</span>
+      <span class="qa-lbl">Peta Kewangan</span>
+    </button>
+    <button class="feat-tile" data-act="openCalc">
+      <span class="qa-pill">KIRA</span>
+      <span class="qa-ico">📈</span>
+      <span class="qa-lbl">Kompaun ASB</span>
+    </button>
+    <button class="feat-tile" data-nav="wealth">
+      <span class="qa-pill violet">JIMAT</span>
+      <span class="qa-ico">⚔️</span>
+      <span class="qa-lbl">Bebas Hutang</span>
+    </button>
+    <button class="feat-tile" data-act="openCalc">
+      <span class="qa-pill teal">2.5%</span>
+      <span class="qa-ico">🤲</span>
+      <span class="qa-lbl">Zakat & LHDN</span>
+    </button>
   </div>
 
-  <div class="grid-2" style="margin-top:16px">
-    ${!simple ? `<section class="card"><h2>Trend 6 Bulan <span class="tiny muted"><span style="color:var(--income)">■</span> Masuk <span style="color:var(--wants)">■</span> Keluar</span></h2>${trendChart(months)}</section>` : ''}
-    <section class="card"><h2>Transaksi Terkini <button class="link" data-nav="tx">Semua →</button></h2>
-      ${recent.length ? `<div class="list">${recent.map(t => txRow(t, idx)).join('')}</div>` : `<div class="empty"><div class="big">🚀</div>Belum ada transaksi bulan ini.<div class="row wrap" style="justify-content:center;margin-top:12px"><button class="btn sm primary" data-act="addTx">+ Tambah Rekod</button><button class="btn sm accent" data-act="loadDemo">✨ Data Demo</button><button class="btn sm" data-act="openWizard">🪄 Wizard 30s</button></div></div>`}
-    </section>
-  </div>`;
+  ${nextBill ? `<button class="mini-strip" style="width:100%;text-align:left" data-nav="recurring">
+    <span style="font-size:20px">${nextBill.icon}</span>
+    <span class="grow small"><b>Bil terdekat: ${esc(nextBill.name)}</b><div class="tiny muted">${nextBill.inDays === 0 ? 'Hari ini' : `Dalam ${nextBill.inDays} hari`} · ${esc(nextBill.account)}</div></span>
+    <span class="num secret" style="font-weight:700;color:var(--warn)">${M.rm(nextBill.amount, 0)}</span>
+  </button>` : ''}
+
+  <div class="sec-head">
+    <h2>Transaksi Terkini</h2>
+    <button class="link" data-nav="tx">Lihat Semua →</button>
+  </div>
+  <section class="card" style="margin-top:0;padding:6px 18px">
+    ${recent.length
+      ? `<div class="list">${recent.map(t => txRow(t, idx)).join('')}</div>`
+      : `<div class="empty" style="padding:20px 8px">
+          <div class="small muted">Belum ada transaksi lagi. Mula dalam 30 saat!</div>
+          <div class="row wrap" style="justify-content:center;margin-top:12px">
+            <button class="btn sm primary" data-act="openWizard">🪄 Wizard 30s</button>
+            <button class="btn sm accent" data-act="loadDemo">✨ Data Demo</button>
+          </div>
+        </div>`}
+  </section>`;
 };
 AFTER.home = () => {
-  const f = $('#homeQuickForm');
-  const openParsed = raw => {
-    const p = M.parseQuick(D, raw);
+  const vt = $('#homeVoiceTile');
+  if (vt) vt.onclick = () => startVoice(txt => {
+    const p = M.parseQuick(D, txt);
     txForm({}, {
       type: p.type,
       amount: p.amount || '',
       categoryId: p.categoryId || '',
       accountId: p.accountId || D.accounts.find(a => !a.archived)?.id || '',
       toAccountId: p.toAccountId || '',
-      note: p.note || raw,
+      note: p.note || txt,
     });
-  };
-  if (f) f.onsubmit = e => {
-    e.preventDefault();
-    const raw = $('#homeQuickIn').value.trim();
-    if (!raw) return txForm();
-    openParsed(raw);
-  };
-  const mic = $('#homeMic');
-  if (mic) mic.onclick = () => startVoice(txt => { $('#homeQuickIn').value = txt; openParsed(txt); }, mic);
+  }, vt);
 };
 
 // ======================================================================= TRANSAKSI
@@ -741,15 +727,68 @@ AFTER.tx = () => {
 
 // ======================================================================= PERANCANG KEWANGAN (BAJET + PETA + KALKULATOR)
 VIEWS.planner = () => {
-  const tab = ui.planTab || 'bajet';
+  const tab = ui.planTab || 'analitik';
   const subtabs = `<div class="subtabs">
+    <button class="${tab === 'analitik' ? 'on' : ''}" data-act="planTab" data-v="analitik">📈 Analitik & Skor</button>
     <button class="${tab === 'bajet' ? 'on' : ''}" data-act="planTab" data-v="bajet">📊 Bajet 50/30/20</button>
-    <button class="${tab === 'peta' ? 'on' : ''}" data-act="planTab" data-v="peta">🧭 Peta & Panduan Mudah</button>
-    <button class="${tab === 'kalkulator' ? 'on' : ''}" data-act="planTab" data-v="kalkulator">🧮 Kalkulator Pintar</button>
+    <button class="${tab === 'peta' ? 'on' : ''}" data-act="planTab" data-v="peta">🧭 Peta & Panduan</button>
+    <button class="${tab === 'kalkulator' ? 'on' : ''}" data-act="planTab" data-v="kalkulator">🧮 Kalkulator</button>
   </div>`;
 
   let content = '';
-  if (tab === 'bajet') {
+  if (tab === 'analitik') {
+    const ym = ui.month;
+    const H = M.health(D, ym);
+    const st = H.st;
+    const m = H.m;
+    const inc = st.income;
+    const insights = S.copilotInsights(D, ym);
+    const bills = A.upcomingBills(D, 14);
+    const months = Array.from({ length: 6 }, (_, i) => M.addMonths(ym, i - 5)).map(mo => { const s = M.monthStats(D, mo); return { ym: mo, income: s.income, out: s.expense + s.saving }; });
+    const split = [{ k: 'needs', v: st.needs }, { k: 'wants', v: st.wants }, { k: 'savings', v: st.savingsGroup }];
+    const kpiBadge = (ok, warn) => ok ? '<span class="badge ok">Sihat</span>' : warn ? '<span class="badge warn">Sederhana</span>' : '<span class="badge bad">Perhatian</span>';
+    content = `
+    <div class="copilot" style="margin-top:0;margin-bottom:14px">
+      <div class="orb">${insights[0].icon}</div>
+      <div class="grow"><div class="c-title">Co-Pilot WangKu · ${esc(insights[0].tag)}</div><div class="c-text">${esc(insights[0].text)}</div></div>
+    </div>
+    <div class="kpis kpis-4" style="margin-top:0">
+      <div class="kpi"><div class="k">Aliran Bersih</div><div class="v num secret ${st.net < 0 ? 'neg' : 'pos'}">${M.rm(st.net, 0)}</div><div class="t muted">Masuk − Keluar</div></div>
+      <div class="kpi"><div class="k">Kadar Simpanan</div><div class="v num secret">${M.pct(m.savingsRate)}</div><div class="t">${inc ? kpiBadge(m.savingsRate >= .2, m.savingsRate >= .1) : '<span class="badge mute">—</span>'} <span class="muted">≥ 20%</span></div></div>
+      <div class="kpi"><div class="k">DSR (AKPK)</div><div class="v num secret">${M.pct(m.dsr)}</div><div class="t">${inc ? kpiBadge(m.dsr <= .35, m.dsr <= .42) : '<span class="badge mute">—</span>'} <span class="muted">≤ 35%</span></div></div>
+      <div class="kpi"><div class="k">Dana Kecemasan</div><div class="v num secret">${isFinite(m.emergency) ? m.emergency.toFixed(1) + ' bln' : '—'}</div><div class="t">${isFinite(m.emergency) ? kpiBadge(m.emergency >= 6, m.emergency >= 3) : '<span class="badge mute">—</span>'} <span class="muted">3–6 bln</span></div></div>
+    </div>
+    <div class="grid-2" style="margin-top:16px">
+      <section class="card">
+        <h2>Skor Kesihatan Kewangan <span class="badge ${H.total === null ? 'mute' : H.total >= 60 ? 'ok' : H.total >= 40 ? 'warn' : 'bad'}">${H.grade}</span></h2>
+        <div class="row" style="gap:16px;align-items:flex-start">
+          ${ring(H.total)}
+          <div class="grow">${H.parts.map(p => `<div style="margin-bottom:8px"><div class="row between tiny"><span>${p.label} <span class="muted">${p.target}</span></span><b class="num">${p.score}/${p.max}</b></div><div class="bar ${p.score >= p.max * .7 ? '' : p.score > 0 ? 'warn' : 'bad'}"><span style="width:${(p.score / p.max) * 100}%"></span></div></div>`).join('')}</div>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Kaedah 50/30/20 <button class="link" data-act="planTab" data-v="bajet">Urus Bajet →</button></h2>
+        <div class="donut-wrap">
+          ${donut(split.map(x => ({ value: x.v, color: M.GROUPS[x.k].color })), 120, 16, `<text x="50%" y="46%" text-anchor="middle" font-size="10.5" fill="var(--muted)" font-family="var(--font)">Diguna</text><text x="50%" y="61%" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)" font-family="var(--font-display)">${inc ? Math.round(((st.needs + st.wants + st.savingsGroup) / inc) * 100) + '%' : '—'}</text>`)}
+          <div class="legend">${split.map(x => {
+            const p = inc ? x.v / inc : 0, t = M.GROUPS[x.k].target;
+            const bad = x.k === 'savings' ? p < t : p > t;
+            return `<div class="lg"><span class="dot" style="background:${M.GROUPS[x.k].color}"></span><span class="small">${M.GROUPS[x.k].label}<br><span class="muted tiny num secret">${M.rm(x.v, 0)}</span></span><span class="small num" style="text-align:right"><b class="${inc && bad ? 'neg' : ''}">${inc ? Math.round(p * 100) : 0}%</b><br><span class="muted tiny">sasaran ${t * 100}%</span></span></div>`;
+          }).join('')}</div>
+        </div>
+      </section>
+    </div>
+    <div class="grid-2" style="margin-top:16px">
+      <section class="card"><h2>Trend 6 Bulan <span class="tiny muted"><span style="color:var(--income)">■</span> Masuk <span style="color:var(--wants)">■</span> Keluar</span></h2>${trendChart(months)}</section>
+      <section class="card"><h2>📅 Radar Bil (14 Hari) <button class="link" data-nav="recurring">Urus →</button></h2>
+        ${bills.list.length ? bills.list.slice(0, 4).map(b => `<div class="bill-row">
+          <div class="ico" style="width:36px;height:36px;font-size:16px">${b.icon}</div>
+          <div class="grow"><div class="small" style="font-weight:700">${esc(b.name)}</div><div class="tiny muted">${esc(b.account)} · ${M.fmtDateLong(b.dueISO)}</div></div>
+          <div style="text-align:right"><div class="num secret" style="font-weight:700;font-size:14px">${M.rm(b.amount, 0)}</div><span class="due-pill ${b.inDays <= 3 ? 'soon' : ''}">${b.inDays === 0 ? 'Hari ini' : b.inDays + ' hari'}</span></div>
+        </div>`).join('') : '<div class="empty small">Tiada bil berulang dalam 14 hari akan datang.</div>'}
+      </section>
+    </div>`;
+  } else if (tab === 'bajet') {
     const st = M.monthStats(D, ui.month);
     const inc = st.income || D.settings.monthlyIncome || 0;
     const groups = ['needs', 'wants', 'savings'];
@@ -1005,12 +1044,17 @@ VIEWS.wealth = () => {
   const nw = M.netWorth(D, bal);
   const strat = S.debtStrategies(D, ui.calc.extraDebt);
   return `
-  ${head('Kekayaan', 'Nilai bersih, matlamat, strategi hutang & aset', topTools())}
+  ${head('Akaun & Kekayaan', 'Baki akaun, matlamat, strategi hutang & aset', topTools())}
   <section class="hero">
     <div class="label">NILAI BERSIH (NET WORTH)</div>
     <div class="big num secret">${M.rm(nw.total)}</div>
     <div class="hint">(Baki akaun + Aset) − Jumlah Hutang</div>
     <div class="trio"><div><small>Akaun</small><b class="num secret">${M.rm(nw.accounts, 0)}</b></div><div><small>Aset</small><b class="num secret">${M.rm(nw.assets, 0)}</b></div><div><small>Hutang</small><b class="num secret">-${M.rm(nw.debts, 0)}</b></div></div>
+  </section>
+
+  <section class="card">
+    <h2>🏦 Baki Semua Akaun <button class="link" data-nav="accounts">Urus Akaun →</button></h2>
+    <div class="acc-strip">${D.accounts.filter(a => !a.archived).map(a => `<button class="acc-card" style="--c:${esc(a.color || '#00E5A0')}" data-act="reconcile" data-id="${a.id}"><div class="n ellipsis">${esc(a.name)}</div><div class="b num secret ${bal[a.id] < 0 ? 'neg' : ''}">${M.rm(bal[a.id])}</div><div class="tiny muted">${M.ACC_TYPES[a.type] || ''}</div></button>`).join('')}</div>
   </section>
 
   ${strat ? `<section class="card glow-card">
@@ -2245,6 +2289,9 @@ const ACTS = {
   studioTab: el => { ui.studioTab = el.dataset.v; render(); },
   autoTab: el => { ui.autoTab = el.dataset.v; render(); },
   openRoadmap: () => { ui.planTab = 'peta'; go('planner'); },
+  openAnalytics: () => { ui.planTab = 'analitik'; go('planner'); },
+  openBudget: () => { ui.planTab = 'bajet'; go('planner'); },
+  openCalc: () => { ui.planTab = 'kalkulator'; go('planner'); },
   openImpulse: () => { ui.studioTab = 'impuls'; go('studio'); },
   openWorkCost: () => { ui.studioTab = 'masakerja'; go('studio'); },
   openSplit: () => { ui.studioTab = 'split'; go('studio'); },
