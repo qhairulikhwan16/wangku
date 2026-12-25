@@ -21,6 +21,42 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Setup Gradle Cache & Google Maven Mirror
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Google Maven Central Mirror (Avoid HTTP 429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          def GOOGLE_MAVEN_MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2'
+          allprojects {
+            buildscript {
+              repositories {
+                all { ArtifactRepository repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                    def url = repo.url.toString()
+                    if (url.startsWith('https://repo.maven.apache.org/maven2') || url.startsWith('https://repo1.maven.org/maven2')) {
+                      repo.url = uri(GOOGLE_MAVEN_MIRROR)
+                    }
+                  }
+                }
+                maven { url GOOGLE_MAVEN_MIRROR }
+              }
+            }
+            repositories {
+              all { ArtifactRepository repo ->
+                if (repo instanceof MavenArtifactRepository) {
+                  def url = repo.url.toString()
+                  if (url.startsWith('https://repo.maven.apache.org/maven2') || url.startsWith('https://repo1.maven.org/maven2')) {
+                    repo.url = uri(GOOGLE_MAVEN_MIRROR)
+                  }
+                }
+              }
+              maven { url GOOGLE_MAVEN_MIRROR }
+            }
+          }
+          EOF
+
       - name: Install Capacitor & Prepare Android Project
         working-directory: native
         run: |
@@ -34,7 +70,7 @@ jobs:
         working-directory: native/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --max-workers=2
 
       - name: Upload WangKu APK Artifact
         uses: actions/upload-artifact@v4
