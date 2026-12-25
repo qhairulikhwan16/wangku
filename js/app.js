@@ -1575,19 +1575,26 @@ VIEWS.more = () => {
     <section class="card" style="margin-top:0">
       <h2>🎛️ Kemudahan & Aksesibiliti</h2>
       <div class="stack">
+        <label class="f" style="margin-bottom:4px"><span>Nama panggilan (papar pada "Hello, ...")</span><input class="input" id="moreNick" value="${esc(D.settings.name)}" placeholder="cth: Qhair"></label>
         <div class="row between"><div><b>Mod Paparan</b><div class="tiny muted">${simple ? 'Mod Ringkas — tenang & mudah untuk semua' : 'Mod Pro — kokpit lengkap, DSR & kalkulator'}</div></div><button class="btn sm primary" data-act="toggleMode">${simple ? 'Tukar ke Pro' : 'Tukar ke Ringkas'}</button></div>
         <div class="row between"><div><b>Saiz Teks Mesra Mata</b><div class="tiny muted">${large ? 'Teks Besar diaktifkan' : 'Saiz standard'}</div></div><button class="btn sm" data-act="toggleLargeText">${large ? 'A- Normal' : 'A+ Besar'}</button></div>
         <button class="btn sm block" data-act="openWizard">🪄 Jalankan Semula Wizard Mula 30 Saat</button>
       </div>
     </section>
   </div>
-  <section class="card menu"><div class="list">${items.map(([v, i, t, s]) => `<button class="item" data-nav="${v}"><div class="ico">${i}</div><div class="grow"><div class="t1">${t}</div><div class="t2">${s}</div></div><span class="chev">${icon('right', 18)}</span></button>`).join('')}</div></section>
+  <section class="card menu"><div class="list">${items.map(([v, i, t, s]) => `<button class="item" data-nav="${v}"><div class="ico">${i}</div><div class="grow"><div class="t1">${t}</div><div class="t2">${s}</div></div><span class="chev">${icon('right', 18)}</span></button>`).join('')}
+    <a class="item" href="muat-turun.html" target="_blank" style="text-decoration:none;color:inherit"><div class="ico">📲</div><div class="grow"><div class="t1">Halaman Muat Turun &amp; Kongsi App</div><div class="t2">Pautan awam muat turun Android (.apk) &amp; iPhone untuk rakan</div></div><span class="chev">${icon('right', 18)}</span></a>
+  </div></section>
   <div class="two" style="margin-top:16px">
     <button class="btn accent" data-act="loadDemo">✨ Muat Data Demo</button>
     <button class="btn" data-act="lockNow">🔒 ${lockable ? 'Kunci sekarang' : 'Tetapkan PIN'}</button>
   </div>
   ${deferredInstall ? `<button class="btn block primary" style="margin-top:12px" data-act="install">📲 Pasang app di peranti ini</button>` : ''}
-  <p class="tiny muted" style="text-align:center;margin-top:18px">${APP_NAME} v2.1 Futuristik · AES-256 dalam peranti · <a href="privasi.html" target="_blank">Privasi & Terma</a></p>`;
+  <p class="tiny muted" style="text-align:center;margin-top:18px">${APP_NAME} v2.3 Futuristik · AES-256 dalam peranti · <a href="privasi.html" target="_blank">Privasi & Terma</a></p>`;
+};
+AFTER.more = () => {
+  const n = $('#moreNick');
+  if (n) n.onchange = async e => { D.settings.name = e.target.value.trim(); await commit('Nama panggilan disimpan ✓'); };
 };
 
 VIEWS.accounts = () => {

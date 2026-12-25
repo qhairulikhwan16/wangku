@@ -1,7 +1,19 @@
-name: Build WangKu Android APK
+name: Build & Publish WangKu Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versi terbitan (cth: v2.3.0)'
+        required: true
+        default: 'v2.3.0'
+      publish_release:
+        description: 'Terbitkan terus ke GitHub Releases (muat turun awam tanpa login)?'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -21,7 +33,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Gradle Cache & Google Maven Mirror
+      - name: Setup Gradle Cache
         uses: gradle/actions/setup-gradle@v4
 
       - name: Configure Google Maven Central Mirror (Avoid HTTP 429)
@@ -66,15 +78,48 @@ jobs:
           npm run prepare:android
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build Android APK (Signed Release if Keystore Secret Set, else Debug APK)
         working-directory: native/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --max-workers=2
+          mkdir -p ../../dist-release
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/wangku-release.keystore
+            ./gradlew assembleRelease bundleRelease --no-daemon --max-workers=2 \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/wangku-release.keystore" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASS"
+            cp app/build/outputs/apk/release/app-release.apk ../../dist-release/WangKu-Android.apk
+            cp app/build/outputs/bundle/release/app-release.aab ../../dist-release/WangKu-PlayStore.aab
+            rm -f app/wangku-release.keystore
+          else
+            ./gradlew assembleDebug --no-daemon --max-workers=2
+            cp app/build/outputs/apk/debug/app-debug.apk ../../dist-release/WangKu-Android.apk
+          fi
 
       - name: Upload WangKu APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: WangKu-Android-APK
-          path: native/android/app/build/outputs/apk/debug/app-debug.apk
+          path: dist-release/*
           retention-days: 30
+
+      - name: Publish Public GitHub Release
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version }}
+          name: "WangKu ${{ inputs.version }} (Android)"
+          body: |
+            ### WangKu ${{ inputs.version }} — App Kewangan Peribadi Futuristik Malaysia
+            - **Muat turun terus di bawah:** klik **`WangKu-Android.apk`** dan pasang pada telefon Android anda.
+            - **Halaman muat turun & panduan iPhone:** https://qhairulikhwan16.github.io/wangku/muat-turun.html
+            - **Ciri utama:** Halaman utama ringkas bergaya moden, Auto-Baca Notifikasi Bank setempat (MAE/CIMB/TnG/GXBank) dengan penapis **Anti-OTP/TAC**, **`FLAG_SECURE`** anti-screenshot, Peti Sejuk Impuls 24-Jam, Kos Masa Kerja, WangKu Wrapped, Peta 6 Peringkat Kewangan, Kompaun ASB & Zakat.
+          files: dist-release/*
+          make_latest: true

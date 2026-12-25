@@ -102,4 +102,20 @@ if (fs.existsSync(manifestPath)) {
   }
   fs.writeFileSync(manifestPath, mf);
 }
+// 5. Pasang ikon pelancar WangKu sebenar ke res/mipmap-*
+const resDir = path.join(nativeDir, 'android', 'app', 'src', 'main', 'res');
+const icon512 = path.join(repoRoot, 'icons', 'icon-512.png');
+const icon192 = path.join(repoRoot, 'icons', 'icon-192.png');
+if (fs.existsSync(resDir) && fs.existsSync(icon512)) {
+  const anydpi = path.join(resDir, 'mipmap-anydpi-v26');
+  if (fs.existsSync(anydpi)) fs.rmSync(anydpi, { recursive: true, force: true });
+  for (const d of ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi']) {
+    const dir = path.join(resDir, d);
+    if (!fs.existsSync(dir)) continue;
+    const src = (d === 'mipmap-xxxhdpi' || d === 'mipmap-xxhdpi') ? icon512 : (fs.existsSync(icon192) ? icon192 : icon512);
+    fs.copyFileSync(src, path.join(dir, 'ic_launcher.png'));
+    fs.copyFileSync(src, path.join(dir, 'ic_launcher_round.png'));
+  }
+  console.log('✓ Ikon pelancar WangKu dipasang ke res/mipmap-*');
+}
 console.log('✓ AndroidManifest.xml & MainActivity.java berjaya dikemas kini!');
