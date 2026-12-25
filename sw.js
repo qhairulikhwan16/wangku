@@ -1,7 +1,7 @@
 // WangKu service worker – app shell luar talian
-const CACHE = 'wangku-v6';
+const CACHE = 'wangku-v8';
 const SHELL = [
-  './', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/vault.js', 'js/gdrive.js', 'js/config.js', 'privasi.html',
+  './', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/studio.js', 'js/automate.js', 'js/vault.js', 'js/gdrive.js', 'js/config.js', 'privasi.html',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'panduan.html', 'apps-script/Code.gs'
 ];

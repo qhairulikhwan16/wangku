@@ -1,20 +1,20 @@
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="ms" data-theme="aurora">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panduan WangKu – Sambung Google Sheet & Pasang di Telefon</title>
 <link rel="stylesheet" href="css/app.css">
 <style>
-  .doc { max-width: 720px; margin: 0 auto; padding: 28px 18px 60px; }
-  .doc h1 { font-size: 26px; letter-spacing: -.02em; }
-  .doc h2 { margin-top: 30px; font-size: 19px; }
+  .doc { max-width: 740px; margin: 0 auto; padding: 32px 18px 64px; position: relative; z-index: 1; }
+  .doc h1 { font-family: var(--font-display); font-size: 28px; letter-spacing: -.03em; margin-top: 16px; }
+  .doc h2 { font-family: var(--font-display); margin-top: 30px; font-size: 19px; color: var(--primary); }
   .doc li { margin-bottom: 8px; }
-  .doc code { background: var(--surface-2); padding: 2px 6px; border-radius: 6px; font-size: 13px; }
-  .step { background: var(--surface); border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow); margin: 12px 0; }
+  .doc code { background: var(--surface-2); border: 1px solid var(--line); padding: 2px 7px; border-radius: 7px; font-size: 13px; color: var(--primary-2); }
+  .step { background: var(--surface); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; box-shadow: var(--shadow); margin: 12px 0; }
 </style>
 </head>
 <body><div class="doc">
-<div class="brand"><span class="logo">RM</span>WangKu</div>
+<div class="brand"><span class="logo">RM</span><span>WangKu</span><span class="tag">2.0</span></div>
 <h1>Panduan setup</h1>
 <p class="muted">Dua bahagian: (A) sambungkan Google Sheet anda sebagai storan awan peribadi, (B) pasang app di telefon.</p>
 
@@ -42,6 +42,11 @@
 <div class="step"><b>Android (Chrome)</b><br>Buka alamat WangKu → tekan butang <b>Pasang</b> pada skrin utama app, atau menu ⋮ → <b>Install app / Add to Home screen</b>.</div>
 <div class="step"><b>iPhone (Safari)</b><br>Buka alamat WangKu dalam Safari → tekan butang <b>Kongsi</b> (petak dengan anak panah) → <b>Add to Home Screen</b> → Add.</div>
 <p class="small">Selepas dipasang, app dibuka skrin penuh dan berfungsi tanpa internet. Data disegerak ke Google Sheet apabila talian kembali.</p>
+
+<h2>C. Auto-Masuk Transaksi Dari Notifikasi Bank & Gmail</h2>
+<div class="step"><b>1. Android (MacroDroid — Masa Nyata)</b><br>Pasang <b>MacroDroid</b> (percuma) → Trigger: <i>Notification Received</i> (pilih <b>MAE, Maybank2u, CIMB OCTO, TnG eWallet, GXBank</b>) → Action: <i>HTTP Request (POST)</i> ke URL Web App anda dengan JSON Payload daripada tab <b>Automasi Bank → Sambung Notifikasi Bank</b> dalam WangKu.</div>
+<div class="step"><b>2. iPhone (Apple Shortcuts)</b><br>Buka <b>Shortcuts → Automation → Personal Automation</b> → pencetus <i>Transaction (Apple Pay)</i> atau <i>Message (SMS Bank)</i> → tindakan <i>Get Contents of URL (POST JSON)</i> ke URL Web App yang sama.</div>
+<div class="step"><b>3. Auto-Baca E-mel Bank di Gmail (Semua Peranti)</b><br>Cipta penapis (Filter) Gmail untuk e-mel resit bank dan kenakan label <code>WangKu-Bank</code>. Dalam Apps Script, pergi ke <b>Triggers (⏰) → Add Trigger</b> → pilih fungsi <code>scanBankEmails</code> → <b>Time-driven → Every 10 minutes</b>. Semua transaksi akan masuk terus ke <b>Peti Masuk Auto</b> WangKu!</div>
 
 <h2>Lupa kata laluan?</h2>
 <p class="small">Buka Google Sheet → tab <b>Pengguna</b> → padam baris e-mel anda. Dalam app, pilih “Lupa kata laluan → Padam data peranti & mula semula”, kemudian <b>Buat akaun baharu</b> dengan e-mel yang sama dan URL yang sama. Data dalam Sheet akan dimuat turun semula (pilih “Guna data Google Sheet”).</p>

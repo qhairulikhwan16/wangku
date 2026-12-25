@@ -1,14 +1,14 @@
 {
-  "name": "WangKu – Penjejak Kewangan Peribadi",
+  "name": "WangKu – Kokpit Kewangan Peribadi Futuristik",
   "short_name": "WangKu",
-  "description": "Penjejak kewangan peribadi untuk Malaysia (RM).",
+  "description": "Kokpit kewangan peribadi futuristik untuk Malaysia (RM) dengan perancang kewangan, peti sejuk impuls, kos masa kerja dan gamifikasi.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F3F5F1",
-  "theme_color": "#0B5E45",
+  "background_color": "#070B19",
+  "theme_color": "#070B19",
   "lang": "ms",
   "categories": ["finance", "productivity"],
   "icons": [
@@ -17,6 +17,16 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Tambah transaksi", "url": "./?add=1", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
-  ]
+    { "name": "Tambah transaksi", "url": "./?add=1", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Peti Masuk Bank", "url": "./?inbox=1", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "share_title",
+      "text": "share_text",
+      "url": "share_url"
+    }
+  }
 }

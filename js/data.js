@@ -76,8 +76,8 @@ export function defaultData(email) {
   ];
   const a = (name, type, color) => ({ id: uid(), name, type, opening: 0, color });
   return {
-    v: 1,
-    settings: { name: '', email, alertPct: 80, autoLockMin: 3, monthlyIncome: 0, emergencyTarget: 6 },
+    v: 3,
+    settings: { name: '', email, alertPct: 80, autoLockMin: 3, monthlyIncome: 0, emergencyTarget: 6, theme: 'aurora', workHours: 160, familyStatus: 'bujang', mode: 'pro', largeText: false },
     accounts: [
       a('Maybank', 'bank', '#F2B705'), a('CIMB', 'bank', '#C8102E'), a('TnG eWallet', 'ewallet', '#1A5DBB'),
       a('MAE', 'ewallet', '#E8A317'), a('Tunai', 'cash', '#2E8B57'), a('Kad Kredit', 'credit', '#6B4FBB'),
@@ -89,7 +89,10 @@ export function defaultData(email) {
     goals: [],
     debts: [],
     assets: [],
-    sync: { url: '', email, token: '', authKey: '', rev: 0, dirty: false, lastSync: 0 },
+    inbox: [],
+    impulseVault: [],
+    challenges: { rm10: [], noSpend: [] },
+    sync: { url: '', email, token: '', authKey: '', rev: 0, dirty: false, lastSync: 0, webhookKey: '' },
   };
 }
 
@@ -362,6 +365,7 @@ export function forSheet(D) {
     goals: D.goals.map(g => ({ ...g, saved: r2(goalSaved(D, g)) })),
     debts: D.debts.map(d => ({ ...d, balance: r2(debtBalance(D, d)) })),
     assets: D.assets,
+    inbox: D.inbox || [],
   };
 }
 
@@ -376,7 +380,26 @@ export function fromSheet(remote, local) {
   D.goals = strip(remote.goals, ['saved']);
   D.debts = strip(remote.debts, ['balance']);
   D.assets = remote.assets || [];
+  D.inbox = remote.inbox || D.inbox || [];
+  D.impulseVault ||= [];
+  D.challenges ||= { rm10: [], noSpend: [] };
   if (!D.categories.length) D.categories = defaultData('').categories;
   if (!D.categories.some(c => c.system)) D.categories.push(defaultData('').categories.find(c => c.system));
+  return D;
+}
+
+export function ensureUpgrades(D) {
+  D.settings ||= {};
+  D.settings.theme ||= 'aurora';
+  D.settings.workHours ||= 160;
+  D.settings.familyStatus ||= 'bujang';
+  D.settings.mode ||= 'pro';
+  D.settings.largeText = !!D.settings.largeText;
+  D.inbox ||= [];
+  D.impulseVault ||= [];
+  D.challenges ||= { rm10: [], noSpend: [] };
+  D.challenges.rm10 ||= [];
+  D.challenges.noSpend ||= [];
+  D.sync ||= { url: '', email: '', token: '', authKey: '', rev: 0, dirty: false, lastSync: 0, webhookKey: '' };
   return D;
 }
