@@ -1,0 +1,19 @@
+{
+  "name": "wangku-native",
+  "version": "2.2.0",
+  "private": true,
+  "description": "WangKu 2.2 Android Native App (Capacitor + On-Device Bank Notification Listener + FLAG_SECURE)",
+  "scripts": {
+    "prepare:web": "node scripts/prepare-android.mjs --web-only",
+    "prepare:android": "node scripts/prepare-android.mjs",
+    "sync": "npm run prepare:web && npx cap sync android && npm run prepare:android",
+    "open:android": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

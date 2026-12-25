@@ -77,7 +77,7 @@ export function defaultData(email) {
   const a = (name, type, color) => ({ id: uid(), name, type, opening: 0, color });
   return {
     v: 3,
-    settings: { name: '', email, alertPct: 80, autoLockMin: 3, monthlyIncome: 0, emergencyTarget: 6, theme: 'aurora', workHours: 160, familyStatus: 'bujang', mode: 'pro', largeText: false },
+    settings: { name: '', email, alertPct: 80, autoLockMin: 3, monthlyIncome: 0, emergencyTarget: 6, theme: 'aurora', workHours: 160, familyStatus: 'bujang', mode: 'pro', largeText: false, privacyShield: true },
     accounts: [
       a('Maybank', 'bank', '#F2B705'), a('CIMB', 'bank', '#C8102E'), a('TnG eWallet', 'ewallet', '#1A5DBB'),
       a('MAE', 'ewallet', '#E8A317'), a('Tunai', 'cash', '#2E8B57'), a('Kad Kredit', 'credit', '#6B4FBB'),
@@ -395,6 +395,7 @@ export function ensureUpgrades(D) {
   D.settings.familyStatus ||= 'bujang';
   D.settings.mode ||= 'pro';
   D.settings.largeText = !!D.settings.largeText;
+  if (D.settings.privacyShield === undefined) D.settings.privacyShield = true;
   D.inbox ||= [];
   D.impulseVault ||= [];
   D.challenges ||= { rm10: [], noSpend: [] };

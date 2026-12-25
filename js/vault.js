@@ -186,3 +186,98 @@ export async function wipe() {
   KEY = null;
   await kvClear();
 }
+
+// ======================================================================= Sandaran Fail Disulitkan AES-256-GCM (.wkbackup)
+const b64e = buf => {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+const b64d = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+
+async function backupKey(password, salt) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+  );
+}
+
+export async function encryptBackup(dataObj, password) {
+  const salt = rand(16), iv = rand(12);
+  const k = await backupKey(password, salt);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, enc.encode(JSON.stringify(dataObj)));
+  return {
+    app: 'WangKu-Encrypted',
+    v: 1,
+    kdf: 'PBKDF2-SHA256',
+    iter: ITER,
+    exported: new Date().toISOString(),
+    salt: b64e(salt),
+    iv: b64e(iv),
+    ct: b64e(ct),
+  };
+}
+
+export async function decryptBackup(env, password) {
+  if (env?.app !== 'WangKu-Encrypted' || !env.salt || !env.iv || !env.ct) throw new Error('Format sandaran tersulit tidak sah');
+  const k = await backupKey(password, b64d(env.salt));
+  try {
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(env.iv) }, k, b64d(env.ct));
+    return JSON.parse(dec.decode(pt));
+  } catch {
+    throw new Error('Kata laluan sandaran salah atau fail rosak');
+  }
+}
+
+// ======================================================================= Buka Kunci Biometrik (WebAuthn Platform Authenticator)
+export async function canBiometric() {
+  try {
+    return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+  } catch { return false; }
+}
+export async function hasBiometric() { return !!(await kvGet('bioCred') && await kvGet('bioKey')); }
+
+export async function enableBiometric() {
+  if (!KEY) throw new Error('Terkunci');
+  if (!(await canBiometric())) throw new Error('Peranti atau pelayar ini tidak menyokong biometrik (Cap Jari / Face ID)');
+  const userId = rand(16);
+  const cred = await navigator.credentials.create({
+    publicKey: {
+      challenge: rand(32),
+      rp: { name: 'WangKu', id: location.hostname },
+      user: { id: userId, name: 'wangku-user', displayName: 'Pengguna WangKu' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+      timeout: 60000,
+    },
+  });
+  if (!cred) throw new Error('Pendaftaran biometrik dibatalkan');
+  await kvSet('bioCred', new Uint8Array(cred.rawId));
+  await kvSet('bioKey', KEY);
+  return true;
+}
+
+export async function disableBiometric() {
+  await kvDel('bioCred');
+  await kvDel('bioKey');
+}
+
+export async function unlockWithBiometric() {
+  const credId = await kvGet('bioCred');
+  const storedKey = await kvGet('bioKey');
+  if (!credId || !storedKey) throw new Error('Biometrik belum diaktifkan');
+  const assertion = await navigator.credentials.get({
+    publicKey: {
+      challenge: rand(32),
+      rpId: location.hostname,
+      allowCredentials: [{ type: 'public-key', id: credId }],
+      userVerification: 'required',
+      timeout: 60000,
+    },
+  });
+  if (!assertion) throw new Error('Pengesahan biometrik gagal');
+  KEY = storedKey;
+  return load();
+}

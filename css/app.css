@@ -1222,6 +1222,34 @@ html[data-theme="prism"] .code-box { background: #1E293B; color: #7DD3FC; }
 .wiz-step span { flex: 1; height: 4px; border-radius: 99px; background: var(--surface-2); }
 .wiz-step span.on { background: linear-gradient(90deg, var(--primary), var(--primary-2)); }
 
+/* ---------- Privacy Shield Overlay (Auto-Blur on App/Tab Switch) ---------- */
+#privacyShield {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(5, 9, 22, 0.88);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  color: #F1F5FF;
+  text-align: center;
+}
+#privacyShield.on { display: flex; }
+.sec-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.sec-check:last-child { border-bottom: 0; }
+
 /* ---------- Print Report ---------- */
 #print { display: none; }
 @media print {

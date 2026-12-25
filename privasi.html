@@ -31,11 +31,12 @@
 <h2>3. Google Sheet sendiri (lanjutan, pilihan)</h2>
 <p>Pengguna mahir boleh menyambungkan Google Sheet milik sendiri melalui Apps Script. Dalam mod ini data disimpan dalam Sheet tersebut dan tertakluk pada akaun Google pengguna itu.</p>
 
-<h2>4. Keselamatan</h2>
+<h2>4. Keselamatan & Automasi Notifikasi Bank</h2>
 <ul>
-  <li>Penyulitan AES-256-GCM dalam peranti; PIN pilihan dilindungi PBKDF2 (310,000 lelaran) dan sekatan cubaan salah.</li>
-  <li>Kunci automatik selepas tidak aktif apabila PIN ditetapkan.</li>
-  <li>Anda bertanggungjawab menjaga PIN dan kata laluan backup. Jika hilang, data yang disulitkan tidak dapat dipulihkan oleh sesiapa.</li>
+  <li>Penyulitan <b>AES-256-GCM</b> dalam peranti; PIN pilihan dilindungi <b>PBKDF2-SHA256 (310,000 lelaran)</b>, sokongan kunci biometrik (Cap Jari / Face ID), tirai privasi automatik dan sandaran fail disulitkan (<code>.wkbackup</code>).</li>
+  <li><b>Pendedahan Jelas Akses Notifikasi Bank (PDPA 2010 & Google Play):</b> Apabila pengguna mengaktifkan ciri bacaan notifikasi bank (sama ada melalui app Android natif atau automasi MacroDroid/Shortcuts), teks notifikasi diproses <b>secara setempat untuk mengekstrak jumlah RM & kategori sahaja</b>. Penapis <b>Anti-OTP / Anti-TAC</b> menyekat serta-merta sebarang mesej yang mengandungi kod OTP, TAC, PAC, CVV, PIN atau kata laluan daripada disimpan.</li>
+  <li>WangKu tidak pernah meminta kata laluan perbankan anda, tidak menjual data, dan tidak mempunyai pelayan pusat yang menyimpan rekod kewangan anda.</li>
+  <li>Anda bertanggungjawab menjaga PIN dan kata laluan sandaran tersulit. Jika hilang, data yang disulitkan tidak dapat dipulihkan oleh sesiapa.</li>
 </ul>
 
 <h2>5. Hak anda (Akta Perlindungan Data Peribadi 2010)</h2>

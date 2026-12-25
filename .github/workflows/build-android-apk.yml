@@ -1,0 +1,44 @@
+name: Build WangKu Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Capacitor & Prepare Android Project
+        working-directory: native
+        run: |
+          npm install
+          npm run prepare:web
+          npx cap add android
+          npm run prepare:android
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: native/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload WangKu APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WangKu-Android-APK
+          path: native/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

@@ -1,0 +1,13 @@
+{
+  "appId": "com.wangku.app",
+  "appName": "WangKu",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

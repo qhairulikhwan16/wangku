@@ -144,6 +144,30 @@ const download = (name, content, type) => {
   a.href = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], { type }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
+let clipClearTimer = null;
+async function copySecret(text, okMsg = 'Disalin ✓ (papan keratan dipadam automatik dalam 30 saat)') {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(okMsg);
+    clearTimeout(clipClearTimer);
+    clipClearTimer = setTimeout(() => { navigator.clipboard.writeText('').catch(() => {}); }, 30000);
+  } catch { toast('Tidak dapat menyalin automatik', 'warn'); }
+}
+const nativePlugin = () => window.Capacitor?.Plugins?.WangKuSecurity || null;
+function ensureShieldEl() {
+  let el = $('#privacyShield');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'privacyShield';
+    el.innerHTML = `<div class="brand" style="font-size:26px"><span class="logo">RM</span><span>${APP_NAME}</span></div><div class="small muted">🛡️ Skrin dilindungi Tirai Privasi</div>`;
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function setShield(on) {
+  if (!D?.settings?.privacyShield) return;
+  ensureShieldEl().classList.toggle('on', !!on);
+}
 
 // ======================================================================= simpan & segerak
 let syncTimer = null;
@@ -1327,9 +1351,14 @@ VIEWS.auto = () => {
   let body = '';
   if (tab === 'inbox') {
     body = `
+    ${nativePlugin() ? `<div class="inbox-banner" style="margin-bottom:14px"><div style="font-size:24px">📱</div><div class="grow small"><b>App Android Natif WangKu Aktif</b><br><span class="tiny muted">Notifikasi MAE/CIMB/TnG diproses 100% dalam telefon anda (luar talian & Anti-OTP).</span></div><button class="btn sm primary" data-act="openNativeNotif">Tetapan Akses</button></div>` : ''}
     <div class="grid-2">
       <section class="card glow-card" style="margin-top:0">
         <h2>📥 Peti Masuk Menunggu Semakan ${inbox.length ? `<button class="btn sm primary" data-act="approveAllInbox">✓ Sahkan Semua (${inbox.length})</button>` : ''}</h2>
+        <div class="row between wrap" style="margin-bottom:8px;gap:6px">
+          <span class="badge ok">🛡️ Penapis Anti-OTP / Anti-TAC Aktif</span>
+          <span class="tiny muted">Kod TAC/OTP/CVV disekat automatik</span>
+        </div>
         <p class="tiny muted" style="margin-top:0">Transaksi yang masuk automatik dari notifikasi bank (MAE/CIMB/TnG), Gmail, atau CSV akan singgah di sini untuk semakan 1-ketik supaya tiada rekod berganda.</p>
         ${inbox.length ? inbox.map(it => {
           const cats = D.categories.filter(c => c.type === (it.type === 'income' ? 'income' : 'expense') && !c.system && !c.archived);
@@ -1387,8 +1416,9 @@ VIEWS.auto = () => {
         <p class="small muted" style="margin-top:0">Sambungkan notifikasi bank anda (MAE, Maybank2u, CIMB OCTO, TnG eWallet, GXBank) terus ke WangKu secara masa nyata tanpa beri kata laluan bank kepada sesiapa.</p>
         ${D.sync.token
           ? `<div class="info-box tiny">URL Web App: <b>${esc(D.sync.url)}</b><br>Kunci Rahsia: <b>${esc(D.sync.webhookKey || 'Belum diambil')}</b></div>
-             <div class="two"><button class="btn sm primary" data-act="fetchWebhookKey">🔑 Ambil / Jana Kunci</button><button class="btn sm" data-act="copyWebhookPayload">📋 Salin JSON Payload</button></div>`
+             <div class="row wrap" style="gap:8px"><button class="btn sm primary" data-act="fetchWebhookKey">🔑 Ambil Kunci</button><button class="btn sm" data-act="rotateWebhookKey">🔄 Putar Kunci Baharu</button><button class="btn sm" data-act="copyWebhookPayload">📋 Salin JSON</button></div>`
           : `<div class="info-box">Untuk aktifkan Webhook automatik 24/7, sambungkan Google Sheet peribadi anda dahulu (percuma, 5 minit).<br><button class="btn sm primary" style="margin-top:8px" data-nav="sync">Sambung Google Sheet →</button></div>`}
+        <div class="info-box tiny" style="margin-top:10px;margin-bottom:0">🛡️ <b>Sekuriti PDPA & Anti-OTP:</b> Sebarang mesej yang mengandungi TAC, OTP, PAC, CVV atau kata laluan disekat serta-merta. Had kadar webhook: 30 permintaan / 10 minit.</div>
         <div style="margin-top:12px"><div class="tiny muted" style="margin-bottom:4px">Format JSON HTTP POST (Content-Type: application/json):</div><div class="code-box">${esc(samplePayload)}</div></div>
       </section>
 
@@ -1432,6 +1462,9 @@ AFTER.auto = () => {
       e.preventDefault();
       const raw = $('#pasteBankTxt').value.trim();
       if (!raw) return toast('Tampal teks notifikasi bank dahulu', 'warn');
+      if (A.isSensitiveMessage(raw) && !A.parseBankBulk(D, raw, 'Tampal Manual').length) {
+        return toast('🛡️ Mesej sensitif (OTP/TAC/CVV) disekat demi keselamatan!', 'warn');
+      }
       const items = A.parseBankBulk(D, raw, 'Tampal Manual');
       if (!items.length) return toast('Tiada jumlah RM dapat dikesan dalam teks tersebut', 'bad');
       let added = 0, dup = 0;
@@ -1555,8 +1588,11 @@ VIEWS.export = () => `${subHead('Laporan & Sandaran')}
     <button class="btn block" style="margin-top:10px" data-act="csv" data-p="all">Semua transaksi</button></section>
   <section class="card"><h2>🧾 Laporan PDF (LHDN)</h2><p class="small muted" style="margin-top:0">Ringkasan pendapatan, perbelanjaan ikut kategori, simpanan, hutang & nilai bersih. Pilih “Simpan sebagai PDF”.</p>
     <div class="two"><button class="btn" data-act="report" data-p="month">Bulanan</button><button class="btn" data-act="report" data-p="year">Tahunan ${ui.month.slice(0, 4)}</button></div></section>
-  <section class="card"><h2>💾 Sandaran JSON</h2><p class="small muted" style="margin-top:0">Fail sandaran mengandungi semua data (tidak disulitkan). Simpan di tempat selamat.</p>
-    <div class="two"><button class="btn" data-act="backup">Muat turun sandaran</button><label class="btn" style="cursor:pointer">Pulihkan…<input type="file" accept="application/json,.json" id="restoreFile" hidden></label></div></section>`;
+  <section class="card"><h2>🔐 Sandaran Fail (Disyorkan: Disulitkan AES-256)</h2><p class="small muted" style="margin-top:0">Fail <code>.wkbackup</code> disulitkan dengan kata laluan anda (AES-256-GCM + PBKDF2 310k) supaya selamat disimpan di mana-mana.</p>
+    <div class="stack">
+      <button class="btn primary block" data-act="backupEnc">🔐 Muat turun sandaran disulitkan (.wkbackup)</button>
+      <div class="two"><button class="btn" data-act="backup">JSON Biasa</button><label class="btn" style="cursor:pointer">Pulihkan (.wkbackup/.json)…<input type="file" accept=".wkbackup,.json,application/json" id="restoreFile" hidden></label></div>
+    </div></section>`;
 AFTER.export = () => { $('#restoreFile').onchange = restoreBackup; };
 
 VIEWS.backup = () => {
@@ -1570,8 +1606,11 @@ VIEWS.backup = () => {
     : `<p class="small muted" style="margin-top:0">Satu tekan dengan akaun Google anda. Disulitkan sebelum dihantar ke folder aplikasi Google Drive anda.</p>
       <button class="btn block primary" data-act="gOn">🔐 Hidupkan backup dengan Google</button>`}
   </section>
-  <section class="card"><h2>💾 Fail sandaran</h2>
-    <div class="two"><button class="btn" data-act="backup">Muat turun</button><label class="btn" style="cursor:pointer">Pulihkan…<input type="file" accept="application/json,.json" id="restoreFile2" hidden></label></div></section>
+  <section class="card"><h2>🔐 Fail sandaran disulitkan</h2>
+    <div class="stack">
+      <button class="btn primary block" data-act="backupEnc">🔐 Muat turun sandaran disulitkan (.wkbackup)</button>
+      <div class="two"><button class="btn" data-act="backup">JSON Biasa</button><label class="btn" style="cursor:pointer">Pulihkan…<input type="file" accept=".wkbackup,.json,application/json" id="restoreFile2" hidden></label></div>
+    </div></section>
   <section class="card"><h2>⚙️ Lanjutan</h2><button class="item" data-nav="sync" style="padding:6px 0"><div class="ico">📗</div><div class="grow"><div class="t1">Google Sheet sendiri</div><div class="t2">${D.sync.url ? 'Disambung · ' + esc(D.sync.email) : 'Segerak terus ke Google Sheet peribadi anda'}</div></div><span class="chev">${icon('right', 18)}</span></button></section>`;
 };
 AFTER.backup = () => { $('#restoreFile2').onchange = restoreBackup; };
@@ -1612,15 +1651,18 @@ AFTER.sync = () => {
 };
 
 VIEWS.security = () => `${subHead('Keselamatan')}
-  <section class="card" style="margin-top:0"><h2>🔐 Perlindungan aktif</h2>
-    <ul class="small" style="padding-left:18px;margin:0">
-      <li>Semua data dalam peranti disulitkan <b>AES-256-GCM</b>${lockable ? '; kunci dibuka hanya dengan PIN/kata laluan anda' : '. Tetapkan PIN supaya hanya anda boleh membukanya'}.</li>
-      <li>Kata laluan tidak pernah dihantar. Pelayan hanya menerima kunci terbitan PBKDF2.</li>
-      <li>${lockable ? `App terkunci automatik selepas ${D.settings.autoLockMin} minit tidak aktif.` : 'Kunci automatik aktif selepas PIN ditetapkan.'}</li>
-    </ul></section>
-  <section class="card"><h2>PIN pantas</h2><div id="pinState"></div></section>
-  <section class="card"><h2>Kunci automatik</h2>
-    <select class="input" id="autoLock">${opt([[1, '1 minit'], [3, '3 minit'], [5, '5 minit'], [15, '15 minit'], [60, '1 jam']], D.settings.autoLockMin)}</select></section>
+  <section class="card glow-card" style="margin-top:0"><h2>🛡️ Status Keselamatan WangKu 2.2</h2>
+    <div class="sec-check"><span>Penyulitan storan peranti (AES-256-GCM)</span><span class="badge ok">Aktif ✓</span></div>
+    <div class="sec-check"><span>Penapis Anti-OTP / Anti-TAC Bank</span><span class="badge ok">Aktif ✓</span></div>
+    <div class="sec-check"><span>Kunci PIN 6 digit (PBKDF2 310k)</span><span class="badge ${lockable ? 'ok' : 'warn'}">${lockable ? 'Aktif ✓' : 'Disyorkan'}</span></div>
+    <div class="sec-check"><span>Tirai Privasi Automatik (kabur bila tukar app)</span><span class="badge ${D.settings.privacyShield ? 'ok' : 'mute'}">${D.settings.privacyShield ? 'Aktif ✓' : 'Mati'}</span></div>
+    <div class="sec-check" id="bioStatusRow"><span>Buka Kunci Biometrik (Cap Jari / Face ID)</span><span class="badge mute">Menyemak…</span></div>
+  </section>
+  <section class="card"><h2>PIN pantas</h2><p class="tiny muted" style="margin-top:0">Wajib ditetapkan dahulu jika ingin aktifkan Biometrik & kunci automatik.</p><div id="pinState"></div></section>
+  <section class="card"><h2>👆 Buka Kunci Biometrik (Cap Jari / Face ID)</h2><p class="tiny muted" style="margin-top:0">Gunakan pengesah biometrik peranti anda (WebAuthn / Android Biometric / Face ID) untuk buka peti besi data dengan pantas.</p><div id="bioState"></div></section>
+  <section class="card"><h2>🙈 Tirai Privasi & Kunci Automatik</h2>
+    <label class="check"><input type="checkbox" id="shieldChk" ${D.settings.privacyShield ? 'checked' : ''}> Kaburkan skrin secara automatik bila tukar tab / aplikasi</label>
+    <label class="f" style="margin-bottom:0"><span>Kunci automatik selepas tidak aktif</span><select class="input" id="autoLock">${opt([[1, '1 minit'], [3, '3 minit'], [5, '5 minit'], [15, '15 minit'], [60, '1 jam']], D.settings.autoLockMin)}</select></label></section>
   <section class="card"><h2>Amaran bajet</h2>
     <label class="f"><span>Beri amaran apabila kategori mencapai</span><select class="input" id="alertPct">${opt([[70, '70%'], [80, '80%'], [90, '90%']], D.settings.alertPct)}</select></label>
     <button class="btn block" data-act="notifPerm">🔔 ${'Notification' in window && Notification.permission === 'granted' ? 'Notifikasi diaktifkan' : 'Aktifkan notifikasi telefon'}</button></section>
@@ -1633,9 +1675,21 @@ VIEWS.security = () => `${subHead('Keselamatan')}
   <section class="card"><h2>Zon bahaya</h2><button class="btn block danger" data-act="wipe">Padam semua data dari peranti ini</button></section>`;
 AFTER.security = async () => {
   const has = await V.hasPin();
+  const canBio = await V.canBiometric();
+  const hasBio = await V.hasBiometric();
   $('#pinState').innerHTML = has
     ? `<div class="two"><button class="btn" data-act="setPin">Tukar PIN</button><button class="btn danger" data-act="removePin">Buang PIN</button></div>`
-    : `<button class="btn block primary" data-act="setPin">Tetapkan PIN</button>`;
+    : `<button class="btn block primary" data-act="setPin">Tetapkan PIN 6 Digit</button>`;
+  const bioRow = $('#bioStatusRow');
+  if (bioRow) bioRow.innerHTML = `<span>Buka Kunci Biometrik (Cap Jari / Face ID)</span><span class="badge ${hasBio ? 'ok' : 'mute'}">${hasBio ? 'Aktif ✓' : canBio ? 'Sedia' : 'Tidak disokong'}</span>`;
+  $('#bioState').innerHTML = !canBio
+    ? '<p class="small muted" style="margin:0">Pelayar atau peranti ini tidak melaporkan pengesah biometrik terbina. Gunakan PIN 6 digit di atas.</p>'
+    : !has
+      ? '<p class="small muted" style="margin:0">Tetapkan <b>PIN 6 Digit</b> di atas terlebih dahulu sebagai sandaran sebelum mengaktifkan Biometrik.</p>'
+      : hasBio
+        ? '<button class="btn block danger" data-act="disableBio">Matikan Biometrik</button>'
+        : '<button class="btn block primary" data-act="enableBio">👆 Aktifkan Cap Jari / Face ID</button>';
+  $('#shieldChk').onchange = async e => { D.settings.privacyShield = e.target.checked; await commit(D.settings.privacyShield ? '🙈 Tirai Privasi diaktifkan' : 'Tirai Privasi dimatikan'); };
   $('#autoLock').onchange = async e => { D.settings.autoLockMin = +e.target.value; await commit('Disimpan'); };
   $('#alertPct').onchange = async e => { D.settings.alertPct = +e.target.value; await commit('Disimpan'); };
   $('#nick').onchange = async e => { D.settings.name = e.target.value.trim(); await commit('Disimpan'); };
@@ -2127,8 +2181,27 @@ function backup() {
   const { sync, gbackup, ...rest } = D;
   download(`wangku-sandaran-${M.todayISO()}.json`, JSON.stringify({ app: 'WangKu', exported: new Date().toISOString(), data: rest }, null, 1), 'application/json');
 }
+async function encryptedBackup() {
+  const pass = await askBackupPass(true);
+  if (!pass) return;
+  toast('Menyulitkan sandaran (AES-256)…');
+  const { sync, gbackup, ...rest } = D;
+  const env = await V.encryptBackup({ app: 'WangKu', exported: new Date().toISOString(), data: rest }, pass);
+  download(`wangku-sandaran-${M.todayISO()}.wkbackup`, JSON.stringify(env), 'application/json');
+  toast('🔐 Sandaran disulitkan (.wkbackup) dimuat turun ✓');
+}
+async function parseBackupFile(file) {
+  const j = JSON.parse(await file.text());
+  if (j?.app === 'WangKu-Encrypted') {
+    const pass = await askBackupPass(false);
+    if (!pass) return null;
+    toast('Menyahsulit sandaran…');
+    return await V.decryptBackup(j, pass);
+  }
+  return j;
+}
 async function importData(j) {
-  if (j.app !== 'WangKu' || !j.data?.transactions) throw new Error('Data tidak sah');
+  if (!j || j.app !== 'WangKu' || !j.data?.transactions) throw new Error('Data tidak sah');
   const n = j.data.transactions.length;
   if (D.transactions.length && !(await confirmBox(`Masukkan ${n} transaksi${j.source ? ' (' + esc(j.source) + ')' : ''}? Data semasa dalam peranti akan diganti.`, 'Ya, masukkan', false))) return false;
   const sync = D.sync, settings = D.settings, gbackup = D.gbackup;
@@ -2139,8 +2212,10 @@ async function importData(j) {
 }
 async function restoreBackup(e) {
   const file = e.target.files[0]; if (!file) return;
-  try { await importData(JSON.parse(await file.text())); }
-  catch { toast('Fail sandaran tidak sah', 'bad'); }
+  try {
+    const j = await parseBackupFile(file);
+    if (j) await importData(j);
+  } catch (err) { toast(err.message || 'Fail sandaran tidak sah', 'bad'); }
 }
 let pendingImport = null;
 async function readImportHash() {
@@ -2223,11 +2298,33 @@ const ACTS = {
       toast('🔑 Kunci Webhook berjaya diambil ✓');
     } catch (e) { toast(e.message, 'bad'); }
   },
+  rotateWebhookKey: async () => {
+    if (!(await confirmBox('Putar semula Kunci Webhook? Kunci lama akan terbatal serta-merta dan anda perlu kemas kini MacroDroid / Shortcuts dengan kunci baharu.', 'Putar Kunci'))) return;
+    try {
+      const j = await authed('webhookKey', { rotate: true });
+      D.sync.webhookKey = j.key;
+      await V.save(D);
+      render();
+      toast('🔄 Kunci Webhook baharu dijana & kunci lama dibatalkan ✓');
+    } catch (e) { toast(e.message, 'bad'); }
+  },
   copyWebhookPayload: async () => {
     const payload = JSON.stringify({ action: 'ingest', key: D.sync.webhookKey || 'KUNCI_WEBHOOK_ANDA', source: '{not_app_name}', text: '{notification}' }, null, 2);
-    try { await navigator.clipboard.writeText(payload); toast('JSON Payload disalin ✓'); }
-    catch { toast('Tidak dapat menyalin automatik', 'warn'); }
+    await copySecret(payload, 'JSON Payload disalin ✓ (dipadam dari papan keratan dalam 30 saat)');
   },
+  openNativeNotif: async () => {
+    const np = nativePlugin();
+    if (np?.openNotificationSettings) { await np.openNotificationSettings(); }
+    else toast('Ciri ini aktif apabila dijalankan sebagai App Android Natif (Capacitor).');
+  },
+  enableBio: async () => {
+    try { await V.enableBiometric(); render(); toast('👆 Buka kunci Biometrik diaktifkan ✓'); }
+    catch (e) { toast(e.message, 'bad'); }
+  },
+  disableBio: async () => {
+    await V.disableBiometric(); render(); toast('Biometrik dimatikan');
+  },
+  backupEnc: () => encryptedBackup(),
   addSinking: async el => {
     const p = A.SINKING_PRESETS[+el.dataset.i];
     if (!p) return;
@@ -2472,7 +2569,7 @@ function welcome() {
     </div>
     <div class="row" style="justify-content:center;gap:8px;margin-top:14px;flex-wrap:wrap">
       ${G.configured() ? '<button class="btn sm" id="goG">☁️ Pulihkan dari Google</button>' : ''}
-      <label class="btn sm" style="cursor:pointer">💾 Pulihkan dari fail<input type="file" accept="application/json,.json" id="goFile" hidden></label>
+      <label class="btn sm" style="cursor:pointer">💾 Pulihkan dari fail<input type="file" accept=".wkbackup,.json,application/json" id="goFile" hidden></label>
     </div>
     <p class="tiny muted" style="text-align:center;margin-top:18px">Percuma · AES-256 dalam peranti · <a href="privasi.html" target="_blank">Privasi & Terma</a> · <a href="#" id="goLogin">Lanjutan</a></p>
   </div>`;
@@ -2492,11 +2589,12 @@ function welcome() {
   const g = $('#goG'); if (g) g.onclick = async () => { const r = await restoreFromGoogle(); if (r) { await begin({ ...M.defaultData(''), ...r.data, sync: M.defaultData('').sync }, r.gbackup); toast(`${r.data.transactions.length} transaksi dipulihkan ✓`); } };
   $('#goFile').onchange = async e => {
     try {
-      const j = JSON.parse(await e.target.files[0].text());
-      if (j.app !== 'WangKu' || !j.data?.transactions) throw new Error();
+      const j = await parseBackupFile(e.target.files[0]);
+      if (!j) return;
+      if (j.app !== 'WangKu' || !j.data?.transactions) throw new Error('Fail sandaran tidak sah');
       await begin({ ...M.defaultData(''), ...j.data, sync: M.defaultData('').sync });
       toast(`${j.data.transactions.length} transaksi dipulihkan ✓`);
-    } catch { toast('Fail sandaran tidak sah', 'bad'); }
+    } catch (err) { toast(err.message || 'Fail sandaran tidak sah', 'bad'); }
   };
   $('#goNew').onclick = async () => {
     $('#goNew').disabled = true;
@@ -2578,11 +2676,13 @@ async function lockScreen(usePw) {
   D = null;
   closeSheet();
   const pinMode = !usePw && await V.hasPin();
+  const bioMode = await V.hasBiometric();
   root.innerHTML = `<div class="auth" style="text-align:center">
     <div class="brand" style="justify-content:center"><span class="logo">RM</span><span>${APP_NAME}</span></div>
     <h1>Selamat kembali</h1>
     <p class="lead">${pinMode ? 'Masukkan PIN 6 digit anda' : 'Masukkan kata laluan untuk membuka peti besi data'}</p>
     <div id="lockErr"></div>
+    ${bioMode ? `<button class="btn primary block" id="bioUnlock" style="margin-bottom:14px">👆 Buka Dengan Cap Jari / Face ID</button>` : ''}
     ${pinMode ? `<div class="pindots" id="pinDots">${'<i></i>'.repeat(6)}</div>
       <div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>
       <button class="back" style="margin:22px auto 0" id="usePw">${await V.hasPassword() ? 'Guna kata laluan' : 'Lupa PIN?'}</button>`
@@ -2591,6 +2691,11 @@ async function lockScreen(usePw) {
       <button class="back" style="margin:22px auto 0" id="forgot">Lupa kata laluan?</button>`}
   </div>`;
   const fail = m => { $('#lockErr').innerHTML = `<div class="err-box">${esc(m)}</div>`; };
+  const bioBtn = $('#bioUnlock');
+  if (bioBtn) bioBtn.onclick = async () => {
+    try { D = M.ensureUpgrades(await V.unlockWithBiometric()); startApp(); }
+    catch (ex) { fail(ex.message || 'Biometrik dibatalkan — sila guna PIN'); }
+  };
   if (pinMode) {
     let cur = '';
     const dots = () => $$('#pinDots i').forEach((d, i) => d.classList.toggle('on', i < cur.length));
@@ -2671,8 +2776,27 @@ let lastActive = Date.now(), hiddenAt = 0;
 ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(ev => addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true }));
 setInterval(() => { if (D && Date.now() - lastActive > (D.settings.autoLockMin || 3) * 60000) lockApp(); }, 15000);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = Date.now(); if (D && D.sync.dirty) syncNow(); if (D && G.hasToken() && D.gbackup?.key) { clearTimeout(gTimer); gBackupNow(true); } }
-  else if (D && hiddenAt && Date.now() - hiddenAt > (D.settings.autoLockMin || 3) * 60000) lockApp();
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    setShield(true);
+    if (D && D.sync.dirty) syncNow();
+    if (D && G.hasToken() && D.gbackup?.key) { clearTimeout(gTimer); gBackupNow(true); }
+  } else {
+    setShield(false);
+    if (D && hiddenAt && Date.now() - hiddenAt > (D.settings.autoLockMin || 3) * 60000) lockApp();
+  }
+});
+window.addEventListener('blur', () => { if (D) setShield(true); });
+window.addEventListener('focus', () => setShield(false));
+// Jambatan App Android Natif (Capacitor BankNotificationListener -> Peti Masuk Auto setempat)
+window.addEventListener('wangku:bank-notif', async e => {
+  if (!D) return;
+  const { source, text } = e.detail || {};
+  const item = A.parseBankText(D, text, (source || 'Bank') + ' (Natif)');
+  if (!item || A.isDuplicateTx(D, item)) return;
+  D.inbox ||= [];
+  D.inbox.unshift(item);
+  await commit(`📥 Auto-kesan: ${item.note} (${M.rm(item.amount)})`);
 });
 addEventListener('hashchange', async () => { await readImportHash(); if (D && pendingImport) { const j = pendingImport; pendingImport = null; importData(j).catch(e => toast(e.message, 'bad')); } });
 addEventListener('online', () => { if (D && D.sync.dirty) syncNow(); });

@@ -21,6 +21,12 @@ const BANK_DETECT = [
 const INCOME_RE = /\b(received|terima|diterima|credited|dikreditkan|salary|gaji|masuk|refund|cashback|dividen|hibah|bonus|deposit received|duit masuk|incoming)\b/i;
 const TRANSFER_RE = /\b(top ?up|reload|tambah nilai|own account|akaun sendiri|self transfer|pindahan sendiri)\b/i;
 
+// Penapis sekuriti Anti-OTP / Anti-TAC: sekat mesej sensitif bank daripada disimpan
+export const SENSITIVE_BANK_RE = /\b(otp|tac|pac|cvv|cvc|pin|passcode|password|kata laluan|kod pengesahan|verification code|security code|one[- ]?time|do not share|jangan kongsi|authori[sz]ation code|secure2u approve|approve request)\b/i;
+export function isSensitiveMessage(text) {
+  return SENSITIVE_BANK_RE.test(String(text || ''));
+}
+
 function matchAccByKey(D, key) {
   const acts = D.accounts.filter(a => !a.archived);
   const k = String(key || '').toLowerCase();
@@ -68,7 +74,7 @@ export function fingerprint(date, amount, note) {
 
 export function parseBankText(D, rawText, sourceHint = '') {
   const raw = String(rawText || '').trim();
-  if (!raw) return null;
+  if (!raw || isSensitiveMessage(raw)) return null;
   const combined = `${sourceHint} ${raw}`;
   const amount = extractAmount(combined);
   if (!amount || amount <= 0) return null;

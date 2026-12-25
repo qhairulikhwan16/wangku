@@ -17,7 +17,7 @@
  *  - Webhook dilindungi WEBHOOK_KEY rahsia (dijana automatik & boleh diputar semula).
  */
 
-var APP_VERSION = 2;
+var APP_VERSION = 3;
 var TOKEN_DAYS = 30;
 var HASH_ROUNDS = 1500;
 
@@ -278,9 +278,13 @@ function changePassword_(req) {
 }
 
 // ---------------------------------------------------------------- Webhook Notifikasi & Parser Bank Malaysia
+var SENSITIVE_RE_ = /\b(otp|tac|pac|cvv|cvc|pin|passcode|password|kata laluan|kod pengesahan|verification code|security code|one[- ]?time|do not share|jangan kongsi|authori[sz]ation code|secure2u approve)\b/i;
+
 function parseBankMsg_(text, source) {
   var raw = String(text || '').trim();
   if (!raw) return null;
+  // Sekuriti: sekat serta-merta sebarang notifikasi TAC / OTP / CVV / kata laluan!
+  if (SENSITIVE_RE_.test(raw)) return { blocked: true };
   var m = raw.match(/(?:RM|MYR)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/i);
   if (!m) return null;
   var amt = parseFloat(m[1].replace(/,/g, ''));
@@ -335,13 +339,19 @@ function appendInboxItem_(email, item) {
 }
 
 // Endpoint Webhook untuk MacroDroid (Android) & Shortcuts (iPhone)
-// Payload JSON: { "action": "ingest", "key": "wk_...", "source": "MAE", "text": "RM18.50 paid to ZUS COFFEE" }
+// Dilindungi: WEBHOOK_KEY + had kadar (30 permintaan / 10 minit) + penapis Anti-OTP/TAC
 function ingest_(req) {
+  var c = CacheService.getScriptCache();
+  var hits = Number(c.get('wh_hits') || 0);
+  if (hits >= 30) throw new Error('Had kadar webhook dicapai. Cuba lagi selepas beberapa minit.');
+  c.put('wh_hits', String(hits + 1), 600);
+
   var expected = getOrCreateWebhookKey_(false);
   if (!safeEq_(String(req.key || ''), expected)) throw new Error('Kunci webhook tidak sah');
   var email = req.email ? cleanEmail_(req.email) : firstUserEmail_();
   if (!email) throw new Error('Tiada pengguna berdaftar');
   var item = parseBankMsg_(req.text || req.body || '', req.source || req.app || 'Notifikasi Bank');
+  if (item && item.blocked) return { ignored: true, reason: 'Mesej sensitif (OTP/TAC) disekat demi keselamatan' };
   if (!item) return { ignored: true, reason: 'Tiada jumlah RM dikesan' };
   return appendInboxItem_(email, item);
 }
@@ -362,7 +372,7 @@ function scanBankEmails() {
       var body = msgs[j].getPlainBody() || '';
       var sender = msgs[j].getFrom() || 'E-mel Bank';
       var item = parseBankMsg_(subj + ' ' + body.slice(0, 600), 'Gmail: ' + sender.replace(/<.*>/, '').trim());
-      if (item) appendInboxItem_(email, item);
+      if (item && !item.blocked) appendInboxItem_(email, item);
     }
     threads[i].removeLabel(label);
     threads[i].addLabel(doneLabel);
